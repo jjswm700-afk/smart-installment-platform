@@ -1,0 +1,3475 @@
+{
+  "categories": [
+    {
+      "id": "CAT-APPLIANCES",
+      "name": "الأجهزة الكهربائية"
+    },
+    {
+      "id": "CAT-ELECTRONICS",
+      "name": "الشاشات والإلكترونيات"
+    },
+    {
+      "id": "CAT-FURNITURE",
+      "name": "الأثاث المنزلي"
+    },
+    {
+      "id": "CAT-HOME",
+      "name": "المواد المنزلية المتنوعة"
+    }
+  ],
+  "subcategories": [
+    {
+      "id": "SUB-AC",
+      "category_id": "CAT-APPLIANCES",
+      "name": "أجهزة تكييف"
+    },
+    {
+      "id": "SUB-FRIDGE",
+      "category_id": "CAT-APPLIANCES",
+      "name": "ثلاجات ومجمدات"
+    },
+    {
+      "id": "SUB-WASHER",
+      "category_id": "CAT-APPLIANCES",
+      "name": "غسالات ونشافات"
+    },
+    {
+      "id": "SUB-KITCHEN-APP",
+      "category_id": "CAT-APPLIANCES",
+      "name": "أجهزة مطبخ كهربائية"
+    },
+    {
+      "id": "SUB-TV",
+      "category_id": "CAT-ELECTRONICS",
+      "name": "شاشات سمارت"
+    },
+    {
+      "id": "SUB-PHONES",
+      "category_id": "CAT-ELECTRONICS",
+      "name": "هواتف وأجهزة لوحية"
+    },
+    {
+      "id": "SUB-LAPTOPS",
+      "category_id": "CAT-ELECTRONICS",
+      "name": "لابتوبات وألعاب فيديو"
+    },
+    {
+      "id": "SUB-AUDIO",
+      "category_id": "CAT-ELECTRONICS",
+      "name": "أنظمة صوت وكاميرات"
+    },
+    {
+      "id": "SUB-LIVING",
+      "category_id": "CAT-FURNITURE",
+      "name": "غرف جلوس وكنب"
+    },
+    {
+      "id": "SUB-BEDROOM",
+      "category_id": "CAT-FURNITURE",
+      "name": "غرف نوم وطعام"
+    },
+    {
+      "id": "SUB-OFFICE",
+      "category_id": "CAT-FURNITURE",
+      "name": "أثاث مكتبي وحدائق"
+    },
+    {
+      "id": "SUB-CLEANING",
+      "category_id": "CAT-HOME",
+      "name": "مكانس ومكواة وبخار"
+    },
+    {
+      "id": "SUB-CARPETS",
+      "category_id": "CAT-HOME",
+      "name": "سجاد ومفروشات"
+    },
+    {
+      "id": "SUB-COOKWARE",
+      "category_id": "CAT-HOME",
+      "name": "قدور وأدوات طاقة"
+    }
+  ],
+  "products": [
+    {
+      "id": "PRD-001",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت LG دول انفرتر 2 طن تروبيكال",
+      "purchase_price": 820000,
+      "sell_price": 902000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "ضاغط مزدوج تروبيكال T3 يتحمل حرارة 55 درجة، تبريد فائق السرعة وتوفير طاقة 60%",
+      "image_url": "/uploads/products/prod-001.webp"
+    },
+    {
+      "id": "PRD-002",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت جري (Gree) بايونير انفرتر 1.5 طن",
+      "purchase_price": 610000,
+      "sell_price": 671000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "ضاغط انفرتر استوائي هادئ مع فلتر تنقية هواء وتوزيع رباعي الاتجاهات",
+      "image_url": "/uploads/products/prod-002.jpg"
+    },
+    {
+      "id": "PRD-003",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت ميديا (Midea) إكستريم 2 طن",
+      "purchase_price": 640000,
+      "sell_price": 704000,
+      "colors": [
+        "أبيض",
+        "رمادي"
+      ],
+      "details": "تبريد وتدفئة مع تحكم Wi-Fi وريش ذهبية مقاومة للصدأ مناسبة لأجواء العراق",
+      "image_url": "/uploads/products/prod-003.jpg"
+    },
+    {
+      "id": "PRD-004",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت أوكس (Aux) بريميوم 1.5 طن",
+      "purchase_price": 520000,
+      "sell_price": 572000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "كمبريسر روتاري تروبيكال T3 اقتصادي يعمل على المولدة الكهربائية بكفاءة",
+      "image_url": "/uploads/products/prod-004.jpg"
+    },
+    {
+      "id": "PRD-005",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت سامسونج ويند فري 2 طن انفرتر",
+      "purchase_price": 880000,
+      "sell_price": 968000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "تبريد لطيف بدون تيارات هواء مباشرة مع شاشة رقمية وموفر طاقة ذكي",
+      "image_url": "/uploads/products/prod-005.jpg"
+    },
+    {
+      "id": "PRD-006",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت هايسنس (Hisense) سمارت 1 طن",
+      "purchase_price": 440000,
+      "sell_price": 484000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "مثالي لغرف النوم الصغيرة، ضاغط هادئ ومؤقت ذكي وتنظيف ذاتي",
+      "image_url": "/uploads/products/prod-006.jpg"
+    },
+    {
+      "id": "PRD-007",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت كاريير (Carrier) انفرتر 2 طن",
+      "purchase_price": 790000,
+      "sell_price": 869000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "تصميم أمريكي موثوق بتبريد فوري وضمان 5 سنوات على الضاغط",
+      "image_url": "/uploads/products/prod-007.png"
+    },
+    {
+      "id": "PRD-008",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت هاير (Haier) تروبيكال 1.5 طن",
+      "purchase_price": 560000,
+      "sell_price": 616000,
+      "colors": [
+        "أبيض",
+        "أسود"
+      ],
+      "details": "تنظيف ذاتي بالتجميد ودفع هواء بعيد المدى حتى 15 متراً",
+      "image_url": "/uploads/products/prod-008.jpg"
+    },
+    {
+      "id": "PRD-009",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت TCL ميركل 2 طن انفرتر",
+      "purchase_price": 630000,
+      "sell_price": 693000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "يعمل بجهد كهربائي منخفض 150V مع فلتر غبار وأتربة مزدوج",
+      "image_url": "/uploads/products/prod-009.jpg"
+    },
+    {
+      "id": "PRD-010",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت تشيغو (Chigo) إيكو 1.5 طن",
+      "purchase_price": 490000,
+      "sell_price": 539000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "أداء ممتاز وسعر اقتصادي مع أنابيب نحاس 100%",
+      "image_url": "/uploads/products/prod-010.webp"
+    },
+    {
+      "id": "PRD-011",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت جري لومو 2.5 طن للصالات",
+      "purchase_price": 960000,
+      "sell_price": 1056000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "مخصص للصالات الكبيرة والاستقبال مع دفع هواء قوي 360 درجة",
+      "image_url": "/uploads/products/prod-011.jpg"
+    },
+    {
+      "id": "PRD-012",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت LG ستاند عمودي 3 طن للصالات",
+      "purchase_price": 1550000,
+      "sell_price": 1705000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "تبريد صناعي للصالات والمساجد والقاعات مع ضاغط انفرتر تروبيكال",
+      "image_url": "/uploads/products/prod-012.jpg"
+    },
+    {
+      "id": "PRD-013",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت جري ستاند عمودي 4 طن",
+      "purchase_price": 1850000,
+      "sell_price": 2035000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "قوة تبريد استثنائية مع توزيع أوتوماتيكي وتدفئة شتوية",
+      "image_url": "/uploads/products/prod-013.webp"
+    },
+    {
+      "id": "PRD-014",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت ميتسوبيشي هفي ديوتي 2 طن",
+      "purchase_price": 1120000,
+      "sell_price": 1232000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "جودة يابانية فائقة، تبريد جليدي وصوت شبه معدوم",
+      "image_url": "/uploads/products/prod-014.jpg"
+    },
+    {
+      "id": "PRD-015",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت جنرال غولد 1.5 طن تروبيكال",
+      "purchase_price": 510000,
+      "sell_price": 561000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "كمبريسر كبير مقاوم للحرارة العالية مع ريموت مضيء",
+      "image_url": "/uploads/products/prod-015.webp"
+    },
+    {
+      "id": "PRD-016",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "مكيف صحراوي أرزوم متنقل 60 لتر",
+      "purchase_price": 190000,
+      "sell_price": 209000,
+      "colors": [
+        "أبيض",
+        "رمادي"
+      ],
+      "details": "خزان ماء كبير مع 3 سرعات وقرص تبريد كرتوني عالي الكثافة",
+      "image_url": "/uploads/products/prod-016.webp"
+    },
+    {
+      "id": "PRD-017",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "مبردة هواء عمودية 85 لتر مع ثلج",
+      "purchase_price": 240000,
+      "sell_price": 264000,
+      "colors": [
+        "رمادي",
+        "أسود"
+      ],
+      "details": "تعمل على المولدة باستهلاك 180 واط فقط مع دفع هواء قوي",
+      "image_url": "/uploads/products/prod-017.webp"
+    },
+    {
+      "id": "PRD-018",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "مبردة هواء مركزية 120 لتر بالكونة",
+      "purchase_price": 310000,
+      "sell_price": 341000,
+      "colors": [
+        "أبيض",
+        "بيج"
+      ],
+      "details": "هيكل فايبر جلاس متين ومضخة ماء نحاسية مقاومة للتكلس",
+      "image_url": "/uploads/products/prod-018.jpg"
+    },
+    {
+      "id": "PRD-019",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "بنكة شحن قابلة للتنقل مع مصباح LED",
+      "purchase_price": 75000,
+      "sell_price": 82000,
+      "colors": [
+        "أبيض",
+        "أسود"
+      ],
+      "details": "بطارية ليثيوم تدوم 10 ساعات عند انقطاع الكهرباء",
+      "image_url": "/uploads/products/prod-019.jpg"
+    },
+    {
+      "id": "PRD-020",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "مروحة عمودية سمارت 16 إنج ريموت",
+      "purchase_price": 65000,
+      "sell_price": 72000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "موتور نحاسي هادئ 5 شفرات مع مؤقت نوم 8 ساعات",
+      "image_url": "/uploads/products/prod-020.jpg"
+    },
+    {
+      "id": "PRD-021",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة LG انفرتر 22 قدم بابين ستيل",
+      "purchase_price": 980000,
+      "sell_price": 1078000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "تبريد خطي DoorCooling+ يحفظ الخضار طازجة لغاية 14 يوماً",
+      "image_url": "/uploads/products/prod-021.jpg"
+    },
+    {
+      "id": "PRD-022",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة سامسونج سمارت 24 قدم ديجيتال",
+      "purchase_price": 1050000,
+      "sell_price": 1155000,
+      "colors": [
+        "فضي",
+        "رمادي"
+      ],
+      "details": "ضاغط ديجيتال انفرتر مع شاشة تحكم خارجية وبراد ماء مدمج",
+      "image_url": "/uploads/products/prod-022.jpg"
+    },
+    {
+      "id": "PRD-023",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة بيكو التركية 18 قدم نوفروست",
+      "purchase_price": 690000,
+      "sell_price": 759000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "تقنية HarvestFresh الضوئية لحفظ الفيتامينات دون تجميد جاف",
+      "image_url": "/uploads/products/prod-023.jpg"
+    },
+    {
+      "id": "PRD-024",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة بوش الألمانية 20 قدم ستانلس",
+      "purchase_price": 1180000,
+      "sell_price": 1298000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "منطقة VitaFresh لدرجة حرارة صفرية للحوم والأسماك",
+      "image_url": "/uploads/products/prod-024.jpg"
+    },
+    {
+      "id": "PRD-025",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة هايسنس سايد باي سايد 26 قدم",
+      "purchase_price": 1140000,
+      "sell_price": 1254000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "بابان متجاوران بتصميم فاخر مع صانع ثلج أوتوماتيكي",
+      "image_url": "/uploads/products/prod-025.webp"
+    },
+    {
+      "id": "PRD-026",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة شارب ياباني 18 قدم زجاج أسود",
+      "purchase_price": 840000,
+      "sell_price": 924000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تقنية البلازما كلاستر لمنع الروائح الكريهة داخل الثلاجة",
+      "image_url": "/uploads/products/prod-026.jpg"
+    },
+    {
+      "id": "PRD-027",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة هيتاشي 21 قدم بابين زجاجي",
+      "purchase_price": 960000,
+      "sell_price": 1056000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "توفير طاقة عالي ومستشعر حراري مزدوج للثلاجة والمجمدة",
+      "image_url": "/uploads/products/prod-027.jpg"
+    },
+    {
+      "id": "PRD-028",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة توشيبا 16 قدم انفرتر",
+      "purchase_price": 620000,
+      "sell_price": 682000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "تصميم مدمج مثالي للمطابخ العصرية مع إضاءة LED ساطعة",
+      "image_url": "/uploads/products/prod-028.webp"
+    },
+    {
+      "id": "PRD-029",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة ميديا 14 قدم للمكاتب والشقق",
+      "purchase_price": 430000,
+      "sell_price": 473000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "هادئة جداً واقتصادية بالكهرباء مع أرفف زجاج مقوى",
+      "image_url": "/uploads/products/prod-029.webp"
+    },
+    {
+      "id": "PRD-030",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة LG إنستافيو بباب زجاجي ذكي 28 قدم",
+      "purchase_price": 1950000,
+      "sell_price": 2145000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "انقر مرتين لتضيء الواجهة الزجاجية دون فتح الباب وتوفير البرودة",
+      "image_url": "/uploads/products/prod-030.jpg"
+    },
+    {
+      "id": "PRD-031",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة أفقية جيبسون 14 قدم بابين",
+      "purchase_price": 420000,
+      "sell_price": 462000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "تجميد سريع عميق لحفظ اللحوم مع قفل أمان وسلال داخلية",
+      "image_url": "/uploads/products/prod-031.jpg"
+    },
+    {
+      "id": "PRD-032",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة أفقية ميديا 10 قدم انفرتر",
+      "purchase_price": 340000,
+      "sell_price": 374000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "عزل حراري سميك يحفظ التجميد 48 ساعة عند انقطاع الكهرباء",
+      "image_url": "/uploads/products/prod-032.webp"
+    },
+    {
+      "id": "PRD-033",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة عمودية بيكو 7 أدراج نوفروست",
+      "purchase_price": 670000,
+      "sell_price": 737000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "دون تكون ثلج نهائياً مع تحكم رقمي بدرجة الحرارة",
+      "image_url": "/uploads/products/prod-033.jpg"
+    },
+    {
+      "id": "PRD-034",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة عمودية هاير 8 أدراج ستيل",
+      "purchase_price": 720000,
+      "sell_price": 792000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "تجميد فائق حتى -24 درجة مئوية وإضاءة داخلية",
+      "image_url": "/uploads/products/prod-034.webp"
+    },
+    {
+      "id": "PRD-035",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة أفقية أوكس 18 قدم تجارية",
+      "purchase_price": 520000,
+      "sell_price": 572000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "سعة كبيرة 500 لتر مناسبة للعوائل الكبيرة والمخازن",
+      "image_url": "/uploads/products/prod-035.jpg"
+    },
+    {
+      "id": "PRD-036",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "براد ماء أرضي LG حار وبارد مخفي القنينة",
+      "purchase_price": 290000,
+      "sell_price": 319000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "تحميل القنينة من الأسفل بدون عناء الرفع مع قفل أمان للأطفال",
+      "image_url": "/uploads/products/prod-036.png"
+    },
+    {
+      "id": "PRD-037",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "براد ماء سامسونج 3 حنفيات مع ثلاجة سفلية",
+      "purchase_price": 195000,
+      "sell_price": 215000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "خزان ستانلس ستيل صحي حار وبارد ومعتدل",
+      "image_url": "/uploads/products/prod-037.jpg"
+    },
+    {
+      "id": "PRD-038",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "براد ماء مكتبي صغير ميديا",
+      "purchase_price": 115000,
+      "sell_price": 127000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "مثالي للمكاتب وغرف الضيوف بتبريد كمبريسر حقيقي",
+      "image_url": "/uploads/products/prod-038.jpg"
+    },
+    {
+      "id": "PRD-039",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة عرض زجاجية باب واحد للمشروبات",
+      "purchase_price": 460000,
+      "sell_price": 506000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "إضاءة داخلية عرض وتبريد سريع للمشروبات الباردة",
+      "image_url": "/uploads/products/prod-039.webp"
+    },
+    {
+      "id": "PRD-040",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة صغيرة ميني بار 4 قدم للغرف",
+      "purchase_price": 185000,
+      "sell_price": 204000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تصميم أنيق لغرف النوم والفنادق مع خانة تجميد صغيرة",
+      "image_url": "/uploads/products/prod-040.jpg"
+    },
+    {
+      "id": "PRD-041",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة LG أوتوماتيك 9 كيلو دفع مباشر بخار",
+      "purchase_price": 680000,
+      "sell_price": 748000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "محرك Direct Drive بدون قايش، تعقيم بالبخار 99.9% وضمان 10 سنوات",
+      "image_url": "/uploads/products/prod-041.jpg"
+    },
+    {
+      "id": "PRD-042",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة سامسونج إيكو بابل 10 كيلو ذكية",
+      "purchase_price": 740000,
+      "sell_price": 814000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "تقنية الفقاعات لتنظيف عميق بالماء البارد وباب AddWash",
+      "image_url": "/uploads/products/prod-042.jpg"
+    },
+    {
+      "id": "PRD-043",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة بوش الألمانية 8 كيلو أوتوماتيك",
+      "purchase_price": 790000,
+      "sell_price": 869000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "مانعة للاهتزاز EcoSilence مع 15 برنامج غسيل سريع",
+      "image_url": "/uploads/products/prod-043.webp"
+    },
+    {
+      "id": "PRD-044",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة بيكو التركية 8 كيلو بخار",
+      "purchase_price": 530000,
+      "sell_price": 583000,
+      "colors": [
+        "أبيض",
+        "رمادي"
+      ],
+      "details": "محرك ProSmart انفرتر موفر للطاقة مع دورة غسيل 14 دقيقة",
+      "image_url": "/uploads/products/prod-044.webp"
+    },
+    {
+      "id": "PRD-045",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة ويرلبول 9 كيلو الحاسة السادسة",
+      "purchase_price": 640000,
+      "sell_price": 704000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "تعديل تلقائي لكمية الماء والوقت حسب وزن الملابس",
+      "image_url": "/uploads/products/prod-045.jpg"
+    },
+    {
+      "id": "PRD-046",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة هوفر 11 كيلو غسيل وتجفيف 2 في 1",
+      "purchase_price": 920000,
+      "sell_price": 1012000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تغسل وتجفف 100% في نفس الدورة، مثالية للشقق الشتوية",
+      "image_url": "/uploads/products/prod-046.jpg"
+    },
+    {
+      "id": "PRD-047",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة هايسنس 7 كيلو تحميل أمامي",
+      "purchase_price": 420000,
+      "sell_price": 462000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "سعر اقتصادي وأداء ممتاز مع شاشة LED وقفل أمان",
+      "image_url": "/uploads/products/prod-047.webp"
+    },
+    {
+      "id": "PRD-048",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة سامسونج حوض علوي 13 كيلو أوتوماتيك",
+      "purchase_price": 590000,
+      "sell_price": 649000,
+      "colors": [
+        "رمادي",
+        "فضي"
+      ],
+      "details": "حلة واسعة للبطانيات مع تقنية Wobble لمنع تشابك الملابس",
+      "image_url": "/uploads/products/prod-048.jpg"
+    },
+    {
+      "id": "PRD-049",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة LG حوض علوي 15 كيلو انفرتر",
+      "purchase_price": 710000,
+      "sell_price": 781000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "غسيل قوي للبطانيات والسجاد الخفيف مع فلتر وبر مزدوج",
+      "image_url": "/uploads/products/prod-049.jpg"
+    },
+    {
+      "id": "PRD-050",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة حوضين سامسونج 12 كيلو",
+      "purchase_price": 310000,
+      "sell_price": 341000,
+      "colors": [
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "تجفيف هوائي مزدوج وسرعة غسيل عالية تتحمل ضغط الماء المتقطع",
+      "image_url": "/uploads/products/prod-050.jpg"
+    },
+    {
+      "id": "PRD-051",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة حوضين هاير 10 كيلو بودي فايبر",
+      "purchase_price": 245000,
+      "sell_price": 270000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "ضد الصدأ تماماً وعملية جداً في الاستخدام اليومي",
+      "image_url": "/uploads/products/prod-051.jpg"
+    },
+    {
+      "id": "PRD-052",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "نشافة ملابس بيكو 8 كيلو بالمكثف الحراري",
+      "purchase_price": 580000,
+      "sell_price": 638000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "تجفيف صحي بدرجة حرارة لطيفة تحافظ على نعومة الأقمشة",
+      "image_url": "/uploads/products/prod-052.webp"
+    },
+    {
+      "id": "PRD-053",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "نشافة ملابس LG هيت بمب 9 كيلو",
+      "purchase_price": 840000,
+      "sell_price": 924000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "توفير كهرباء مزدوج مع تنظيف ذاتي للمكثف",
+      "image_url": "/uploads/products/prod-053.jpg"
+    },
+    {
+      "id": "PRD-054",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة صحون بيكو 14 طقم ستانلس",
+      "purchase_price": 590000,
+      "sell_price": 649000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "5 برامج غسيل وتعقيم بدرجة 70 مئوية مع نصف حمولة",
+      "image_url": "/uploads/products/prod-054.webp"
+    },
+    {
+      "id": "PRD-055",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة صحون بوش 13 طقم الألمانية",
+      "purchase_price": 780000,
+      "sell_price": 858000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "تجفيف مثالي وإزالة الدهون المستعصية بصوت هادئ",
+      "image_url": "/uploads/products/prod-055.webp"
+    },
+    {
+      "id": "PRD-056",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة صحون LG كواد ووش 14 طقم بخار",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "أربعة أذرع رش دوارة وتعقيم TrueSteam لأطباق لامعة",
+      "image_url": "/uploads/products/prod-056.jpg"
+    },
+    {
+      "id": "PRD-057",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة صحون ميديا مدمجة 8 أطقم",
+      "purchase_price": 390000,
+      "sell_price": 429000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "مناسبة للمطابخ الصغيرة وتوفر استهلاك الماء بنسبة 80%",
+      "image_url": "/uploads/products/prod-057.jpg"
+    },
+    {
+      "id": "PRD-058",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "مكوى عصري مع مجفف أحذية وبخار",
+      "purchase_price": 160000,
+      "sell_price": 176000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "تعقيم وتجفيف الأحذية والملابس الرقيقة بسرعة",
+      "image_url": "/uploads/products/prod-058.jpg"
+    },
+    {
+      "id": "PRD-059",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "طباخ غاز رويال 5 عيون ستانلس 90x60 إيطالي",
+      "purchase_price": 580000,
+      "sell_price": 638000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "أمان كامل، قداح ذاتي، شواية دجاج دوارة، وسبايدر ثقيل من الزهر",
+      "image_url": "/uploads/products/prod-059.webp"
+    },
+    {
+      "id": "PRD-060",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "طباخ غاز لاجيرمانيا الإيطالي 5 عيون أمان كامل",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "فرن مزدوج المروحة مع باب زجاجي ثلاثي عازل للحرارة",
+      "image_url": "/uploads/products/prod-060.webp"
+    },
+    {
+      "id": "PRD-061",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "طباخ غاز بيكو 4 عيون 60x60",
+      "purchase_price": 410000,
+      "sell_price": 451000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "تصميم مدمج وأنيق مع فرن شواء عالي الكفاءة",
+      "image_url": "/uploads/products/prod-061.jpg"
+    },
+    {
+      "id": "PRD-062",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "فرن كهربائي بيلت-إن بوش 70 لتر ديجيتال",
+      "purchase_price": 760000,
+      "sell_price": 836000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "توزيع حراري ثلاثي الأبعاد مع 10 برامج خبز وشواء",
+      "image_url": "/uploads/products/prod-062.webp"
+    },
+    {
+      "id": "PRD-063",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "فرن كهربائي منضدي فاكير 45 لتر دبل زجاج",
+      "purchase_price": 165000,
+      "sell_price": 182000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "مروحة توزيع حرارة، إضاءة داخلية ومؤقت أوتوماتيكي",
+      "image_url": "/uploads/products/prod-063.jpg"
+    },
+    {
+      "id": "PRD-064",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "مايكروويف LG سمارت انفرتر 42 لتر مع شواية",
+      "purchase_price": 295000,
+      "sell_price": 324000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تسخين متساوٍ وإذابة ثلج سريعة مع طلاء سهل التنظيف",
+      "image_url": "/uploads/products/prod-064.png"
+    },
+    {
+      "id": "PRD-065",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "مايكروويف سامسونج سيراميك 28 لتر",
+      "purchase_price": 185000,
+      "sell_price": 204000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "داخلية سيراميك مضادة للبكتيريا والخدوش",
+      "image_url": "/uploads/products/prod-065.jpg"
+    },
+    {
+      "id": "PRD-066",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "قلاية هوائية فيليبس XXL ديجيتال 7.3 لتر",
+      "purchase_price": 280000,
+      "sell_price": 308000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تقنية Rapid Air لطهي صحي بنسبة دهون أقل 90% تكفي دجاجتين",
+      "image_url": "/uploads/products/prod-066.jpg"
+    },
+    {
+      "id": "PRD-067",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "قلاية هوائية تيفال إيزي فراي 6.5 لتر شباك رؤية",
+      "purchase_price": 195000,
+      "sell_price": 215000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "شاشة لمس 8 برامج مع شباك زجاجي لمراقبة الطعام",
+      "image_url": "/uploads/products/prod-067.jpg"
+    },
+    {
+      "id": "PRD-068",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "قلاية هوائية نينجا حوضين مزدوجة 9.5 لتر",
+      "purchase_price": 310000,
+      "sell_price": 341000,
+      "colors": [
+        "أسود",
+        "رمادي"
+      ],
+      "details": "حوضان مستقلان لطهي وجبتين في وقت واحد",
+      "image_url": "/uploads/products/prod-068.jpg"
+    },
+    {
+      "id": "PRD-069",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "عجانة كينوود شيف برو 1200 واط ستيل 6.7 لتر",
+      "purchase_price": 490000,
+      "sell_price": 539000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "جسم معدني كامل مع 3 مضارب خفق وعجن ومفرمة لحم",
+      "image_url": "/uploads/products/prod-069.webp"
+    },
+    {
+      "id": "PRD-070",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "عجانة بوش موم 5 بملحقات كاملة 1000 واط",
+      "purchase_price": 380000,
+      "sell_price": 418000,
+      "colors": [
+        "أبيض",
+        "فضي"
+      ],
+      "details": "عجن سلس للخبز والكيك مع خلاط زجاجي ومقطعة خضار",
+      "image_url": "/uploads/products/prod-070.webp"
+    },
+    {
+      "id": "PRD-071",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "محضرة طعام مولينكس دبل فورس 1000 واط",
+      "purchase_price": 180000,
+      "sell_price": 198000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "31 وظيفة: تقطيع، بشر، عجن، عصر، وخفق بجودة فرنسية",
+      "image_url": "/uploads/products/prod-071.jpg"
+    },
+    {
+      "id": "PRD-072",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "خلاط عصير فيليبس زجاجي 800 واط مطحنة بهارات",
+      "purchase_price": 95000,
+      "sell_price": 105000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "شفرات ProBlend6 لجرش الثلج وصنع العصائر الطبيعية",
+      "image_url": "/uploads/products/prod-072.jpg"
+    },
+    {
+      "id": "PRD-073",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "عصارة فواكه بطيئة كينوود للرمان والجزر",
+      "purchase_price": 155000,
+      "sell_price": 170000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تحافظ على كامل الفيتامينات وتعصر بدون ضوضاء",
+      "image_url": "/uploads/products/prod-073.jpg"
+    },
+    {
+      "id": "PRD-074",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "ماكنة قهوة إسبريسو ديلونجي ديديكا 15 بار",
+      "purchase_price": 340000,
+      "sell_price": 374000,
+      "colors": [
+        "فضي",
+        "أسود",
+        "أحمر"
+      ],
+      "details": "رغوة كابتشينو احترافية وهيكل ستانلس نحيف 15 سم",
+      "image_url": "/uploads/products/prod-074.jpg"
+    },
+    {
+      "id": "PRD-075",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "ماكنة قهوة تركية أوكا أرزوم المزدوجة",
+      "purchase_price": 190000,
+      "sell_price": 209000,
+      "colors": [
+        "أسود",
+        "ذهبي"
+      ],
+      "details": "تحضير فنجانين إلى 4 فناجين برغوة مثالية وإيقاف تلقائي",
+      "image_url": "/uploads/products/prod-075.jpg"
+    },
+    {
+      "id": "PRD-076",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "غلاية ماء كهربائية ستيل فيليبس 1.7 لتر",
+      "purchase_price": 55000,
+      "sell_price": 61000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "غليان سريع 2200 واط مع فلتر كلس قابل للإزالة",
+      "image_url": "/uploads/products/prod-076.jpg"
+    },
+    {
+      "id": "PRD-077",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "مفرمة لحم كهربائية كينوود 2000 واط",
+      "purchase_price": 175000,
+      "sell_price": 193000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "تروس معدنية قوية مع قمع كبة وسجق",
+      "image_url": "/uploads/products/prod-077.jpg"
+    },
+    {
+      "id": "PRD-078",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "كابسة صاج وتوست كهربائية تيفال جريل",
+      "purchase_price": 130000,
+      "sell_price": 143000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "ألواح مانعة للالتصاق قابلة للفك والغسل بقدرة 2000 واط",
+      "image_url": "/uploads/products/prod-078.jpg"
+    },
+    {
+      "id": "PRD-079",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "طباخ ليزري سيراميك حثي سلفركرست عينين",
+      "purchase_price": 145000,
+      "sell_price": 160000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تسخين فوري آمن وموفر للطاقة مع تحكم باللمس",
+      "image_url": "/uploads/products/prod-079.jpg"
+    },
+    {
+      "id": "PRD-080",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "مرشح ساحبة هواء مطبخ بلومبرغ 90 سم زجاج أسود",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "قوة شفط 850 متر مكعب/ساعة مع إضاءة LED وفلاتر ألمنيوم",
+      "image_url": "/uploads/products/prod-080.jpg"
+    },
+    {
+      "id": "PRD-081",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سامسونج QLED 65 بوصة 4K ذكية",
+      "purchase_price": 1080000,
+      "sell_price": 1188000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "معالج Quantum 4K وألوان 100% حقيقية مع ريموت شحن شمسي",
+      "image_url": "/uploads/products/prod-081.jpg"
+    },
+    {
+      "id": "PRD-082",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة LG OLED evo 55 بوصة 4K C4",
+      "purchase_price": 1650000,
+      "sell_price": 1815000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تباين لا نهائي وأسود مثالي للأفلام والألعاب 120Hz",
+      "image_url": "/uploads/products/prod-082.jpg"
+    },
+    {
+      "id": "PRD-083",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سوني برافيا 65 بوصة 4K Google TV",
+      "purchase_price": 1290000,
+      "sell_price": 1419000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "صوت محيطي ونقاء صورة ياباني بدعم Dolby Vision",
+      "image_url": "/uploads/products/prod-083.jpg"
+    },
+    {
+      "id": "PRD-084",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة TCL QLED 55 بوصة 4K Google TV",
+      "purchase_price": 620000,
+      "sell_price": 682000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "معدل تحديث 120Hz للألعاب مع سماعات Onkyo مدمجة",
+      "image_url": "/uploads/products/prod-084.jpg"
+    },
+    {
+      "id": "PRD-085",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة هايسنس ULED ميني LED 75 بوصة",
+      "purchase_price": 1380000,
+      "sell_price": 1518000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "شاشة عملاقة للصالات مع سطوع 1000 شمعة وصوت Dolby Atmos",
+      "image_url": "/uploads/products/prod-085.webp"
+    },
+    {
+      "id": "PRD-086",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة LG نانوسيل 50 بوصة 4K سمارت",
+      "purchase_price": 590000,
+      "sell_price": 649000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "نظام webOS سريع وريموت ماوس سحري للأوامر الصوتية",
+      "image_url": "/uploads/products/prod-086.jpg"
+    },
+    {
+      "id": "PRD-087",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سامسونج كريستال UHD 43 بوصة 4K",
+      "purchase_price": 430000,
+      "sell_price": 473000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "نحيفة جداً AirSlim مثالية لغرف الجلوس والنوم",
+      "image_url": "/uploads/products/prod-087.webp"
+    },
+    {
+      "id": "PRD-088",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة شاومي A Pro 55 بوصة 4K أندرويد",
+      "purchase_price": 510000,
+      "sell_price": 561000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "إطار معدني بدون حواف مع Google TV وكروم كاست مدمج",
+      "image_url": "/uploads/products/prod-088.png"
+    },
+    {
+      "id": "PRD-089",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سكاي وورث 65 بوصة QLED برو",
+      "purchase_price": 740000,
+      "sell_price": 814000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "شاشة مقاومة للانعكاس مع ذاكرة داخلية 32GB",
+      "image_url": "/uploads/products/prod-089.webp"
+    },
+    {
+      "id": "PRD-090",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سامسونج QLED 85 بوصة سينمائية",
+      "purchase_price": 2450000,
+      "sell_price": 2695000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تجربة سينما منزلية حقيقية بدقة 4K ومعالج AI",
+      "image_url": "/uploads/products/prod-090.jpg"
+    },
+    {
+      "id": "PRD-091",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة توشيبا سمارت 32 بوصة HD",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "مناسبة لغرف الأطفال والمطبخ مع ريسيفر داخلي",
+      "image_url": "/uploads/products/prod-091.png"
+    },
+    {
+      "id": "PRD-092",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة باناسونيك سمارت 43 بوصة أندرويد",
+      "purchase_price": 370000,
+      "sell_price": 407000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "ألوان طبيعية ومتانة عالية مع 3 مداخل HDMI",
+      "image_url": "/uploads/products/prod-092.jpg"
+    },
+    {
+      "id": "PRD-093",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة LG 75 بوصة 4K UHD سمارت",
+      "purchase_price": 1180000,
+      "sell_price": 1298000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تحكم صوتي ذكي وصورة HDR10 Pro واضحة من كل الزوايا",
+      "image_url": "/uploads/products/prod-093.webp"
+    },
+    {
+      "id": "PRD-094",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة TCL 43 بوصة أندرويد FHD",
+      "purchase_price": 320000,
+      "sell_price": 352000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "خفيفة وأنيقة مع دعم نتفلكس ويوتيوب والريسيفر المدمج",
+      "image_url": "/uploads/products/prod-094.webp"
+    },
+    {
+      "id": "PRD-095",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سامسونج ذا فريم 55 بوصة لوحة فنية",
+      "purchase_price": 1420000,
+      "sell_price": 1562000,
+      "colors": [
+        "أسود",
+        "بيج"
+      ],
+      "details": "تتحول للوحة فنية فاخرة عند الإطفاء مع شاشة غير عاكسة",
+      "image_url": "/uploads/products/prod-095.jpg"
+    },
+    {
+      "id": "PRD-096",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة هايسنس 50 بوصة 4K VIDAA",
+      "purchase_price": 460000,
+      "sell_price": 506000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تشغيل سريع فوري للتطبيقات وتباين ألوان ممتاز",
+      "image_url": "/uploads/products/prod-096.jpg"
+    },
+    {
+      "id": "PRD-097",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "بروجيكتر ذكي سامسونج ذا فري ستايل 100 بوصة",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "عرض سينمائي متنقل على أي جدار بزاوية 180 درجة",
+      "image_url": "/uploads/products/prod-097.webp"
+    },
+    {
+      "id": "PRD-098",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "تلفزيون سمارت تفاعلي 65 بوصة للمحاضرات والمنازل",
+      "purchase_price": 1150000,
+      "sell_price": 1265000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "شاشة لمس 4K مدمجة بنظام أندرويد وواي فاي",
+      "image_url": "/uploads/products/prod-098.webp"
+    },
+    {
+      "id": "PRD-099",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "آيفون 16 برو ماكس 256GB ضمان رسمي",
+      "purchase_price": 1720000,
+      "sell_price": 1892000,
+      "colors": [
+        "أسود",
+        "ذهبي",
+        "فضي"
+      ],
+      "details": "معالج A18 Pro، شاشة 6.9 إنش، كاميرا تقريب 5x، تيتانيوم",
+      "image_url": "/uploads/products/prod-099.jpg"
+    },
+    {
+      "id": "PRD-100",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "آيفون 16 العادي 128GB",
+      "purchase_price": 1120000,
+      "sell_price": 1232000,
+      "colors": [
+        "أسود",
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "زر تحكم بالكاميرا وشريحة A18 فائقة السرعة",
+      "image_url": "/uploads/products/prod-100.jpg"
+    },
+    {
+      "id": "PRD-101",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "آيفون 15 برو 256GB",
+      "purchase_price": 1350000,
+      "sell_price": 1485000,
+      "colors": [
+        "فضي",
+        "أسود",
+        "أزرق"
+      ],
+      "details": "هيكل تيتانيوم خفيف مع منفذ USB-C وشاشة ProMotion 120Hz",
+      "image_url": "/uploads/products/prod-101.jpg"
+    },
+    {
+      "id": "PRD-102",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "سامسونج جالكسي S25 الترا 512GB مع قلم S-Pen",
+      "purchase_price": 1620000,
+      "sell_price": 1782000,
+      "colors": [
+        "أسود",
+        "رمادي",
+        "أزرق"
+      ],
+      "details": "كاميرا 200MP وذكاء اصطناعي Galaxy AI وشاشة مضادة للانعكاس",
+      "image_url": "/uploads/products/prod-102.jpg"
+    },
+    {
+      "id": "PRD-103",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "سامسونج جالكسي S24 بلس 256GB",
+      "purchase_price": 1050000,
+      "sell_price": 1155000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "شاشة Dynamic AMOLED 2X ساطعة وبطارية تدوم طوال اليوم",
+      "image_url": "/uploads/products/prod-103.jpg"
+    },
+    {
+      "id": "PRD-104",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "سامسونج جالكسي A56 5G ذاكرة 256GB",
+      "purchase_price": 510000,
+      "sell_price": 561000,
+      "colors": [
+        "أسود",
+        "أخضر",
+        "أبيض"
+      ],
+      "details": "مقاوم للماء IP67 مع شحن سريع 45 واط وكاميرا OIS",
+      "image_url": "/uploads/products/prod-104.jpg"
+    },
+    {
+      "id": "PRD-105",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "سامسونج جالكسي A35 5G ذاكرة 128GB",
+      "purchase_price": 370000,
+      "sell_price": 407000,
+      "colors": [
+        "أزرق",
+        "أسود"
+      ],
+      "details": "أفضل فئة اقتصادية متكاملة بشاشة 120Hz سوبر أموليد",
+      "image_url": "/uploads/products/prod-105.jpg"
+    },
+    {
+      "id": "PRD-106",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "شاومي 14T برو 512GB عدسات لايكا",
+      "purchase_price": 790000,
+      "sell_price": 869000,
+      "colors": [
+        "أسود",
+        "أزرق",
+        "فضي"
+      ],
+      "details": "شحن صاروخي 120 واط وتصوير احترافي بعدسات Leica",
+      "image_url": "/uploads/products/prod-106.webp"
+    },
+    {
+      "id": "PRD-107",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "ريدمي نوت 14 برو بلس 512GB",
+      "purchase_price": 480000,
+      "sell_price": 528000,
+      "colors": [
+        "أسود",
+        "أزرق"
+      ],
+      "details": "شاشة منحنية وكاميرا 200MP ومقاومة صدمات ممتازة",
+      "image_url": "/uploads/products/prod-107.png"
+    },
+    {
+      "id": "PRD-108",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "هونر ماجيك 7 برو 512GB",
+      "purchase_price": 1180000,
+      "sell_price": 1298000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "بطارية سيليكون كربون 5850mAh وشاشة مريحة للعين",
+      "image_url": "/uploads/products/prod-108.png"
+    },
+    {
+      "id": "PRD-109",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "هواوي بورا 70 الترا 512GB",
+      "purchase_price": 1320000,
+      "sell_price": 1452000,
+      "colors": [
+        "أسود",
+        "أخضر"
+      ],
+      "details": "عدسة تلسكوبية منبثقة وأداء تصوير ليلي مذهل",
+      "image_url": "/uploads/products/prod-109.webp"
+    },
+    {
+      "id": "PRD-110",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "آيباد إير M2 شاشة 11 إنش 128GB Wi-Fi",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "فضي",
+        "رمادي",
+        "أزرق"
+      ],
+      "details": "مثالي للدراسة والتصميم مع معالج Apple M2 الخارق",
+      "image_url": "/uploads/products/prod-110.png"
+    },
+    {
+      "id": "PRD-111",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "آيباد الجيل العاشر 64GB Wi-Fi",
+      "purchase_price": 540000,
+      "sell_price": 594000,
+      "colors": [
+        "أزرق",
+        "فضي"
+      ],
+      "details": "شاشة 10.9 إنش وكاميرا أمامية عرضية للاجتماعات",
+      "image_url": "/uploads/products/prod-111.png"
+    },
+    {
+      "id": "PRD-112",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "تابلت سامسونج جالكسي Tab S9 مع القلم",
+      "purchase_price": 980000,
+      "sell_price": 1078000,
+      "colors": [
+        "أسود",
+        "بيج"
+      ],
+      "details": "مقاوم للماء والغبار IP68 وشاشة OLED مذهلة",
+      "image_url": "/uploads/products/prod-112.jpg"
+    },
+    {
+      "id": "PRD-113",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "تابلت شاومي باد 6 ذاكرة 256GB",
+      "purchase_price": 420000,
+      "sell_price": 462000,
+      "colors": [
+        "رمادي",
+        "ذهبي"
+      ],
+      "details": "شاشة 144Hz و4 سماعات Dolby Atmos للمحاضرات والأفلام",
+      "image_url": "/uploads/products/prod-113.jpg"
+    },
+    {
+      "id": "PRD-114",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "ساعة أبل واتش سيريس 10 قياس 46 ملم",
+      "purchase_price": 610000,
+      "sell_price": 671000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تتبع صحي متكامل وشاشة OLED واسعة وشحن سريع",
+      "image_url": "/uploads/products/prod-114.jpg"
+    },
+    {
+      "id": "PRD-115",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "ساعة سامسونج جالكسي واتش 7 قياس 44 ملم",
+      "purchase_price": 360000,
+      "sell_price": 396000,
+      "colors": [
+        "أخضر",
+        "فضي"
+      ],
+      "details": "مستشعر BioActive لتحليل نبض القلب والنوم بدقة",
+      "image_url": "/uploads/products/prod-115.webp"
+    },
+    {
+      "id": "PRD-116",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "تابلت أطفال تعليمي مع كفر حماية 64GB",
+      "purchase_price": 145000,
+      "sell_price": 160000,
+      "colors": [
+        "أزرق",
+        "أحمر"
+      ],
+      "details": "رقابة أبوية مدمجة وحماية قوية ضد السقوط",
+      "image_url": "/uploads/products/prod-116.jpg"
+    },
+    {
+      "id": "PRD-117",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "ماك بوك إير M3 شاشة 13.6 إنش 16GB/256GB",
+      "purchase_price": 1520000,
+      "sell_price": 1672000,
+      "colors": [
+        "رمادي",
+        "فضي",
+        "أسود"
+      ],
+      "details": "بطارية 18 ساعة بدون مروحة وبأداء صامت وسريع",
+      "image_url": "/uploads/products/prod-117.jpg"
+    },
+    {
+      "id": "PRD-118",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب لينوفو آيديا باد سليم 5 Core i7 الجيل 13",
+      "purchase_price": 960000,
+      "sell_price": 1056000,
+      "colors": [
+        "رمادي",
+        "فضي"
+      ],
+      "details": "رام 16GB وهارد 512GB SSD شاشة OLED للأعمال والدراسة",
+      "image_url": "/uploads/products/prod-118.jpg"
+    },
+    {
+      "id": "PRD-119",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب HP فيكتوس قيمنق RTX 4060 Core i7",
+      "purchase_price": 1450000,
+      "sell_price": 1595000,
+      "colors": [
+        "أسود",
+        "أزرق"
+      ],
+      "details": "شاشة 144Hz وكارت شاشة 8GB للألعاب والمونتاج والهندسة",
+      "image_url": "/uploads/products/prod-119.jpg"
+    },
+    {
+      "id": "PRD-120",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب ديل إنسبايرون 15 Core i5 الجيل 13",
+      "purchase_price": 740000,
+      "sell_price": 814000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "متين وعملي للطلبة والمحاسبين مع كيبورد كامل",
+      "image_url": "/uploads/products/prod-120.webp"
+    },
+    {
+      "id": "PRD-121",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب أسوس ROG ستريكس G16 RTX 4070",
+      "purchase_price": 2150000,
+      "sell_price": 2365000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "أداء قيمنق خارق وتبريد ثلاثي المراوح وشاشة QHD 240Hz",
+      "image_url": "/uploads/products/prod-121.jpg"
+    },
+    {
+      "id": "PRD-122",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب لينوفو ثينك باد E16 للأعمال",
+      "purchase_price": 1080000,
+      "sell_price": 1188000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "لوحة مفاتيح أسطورية وهيكل ألمنيوم مقاوم للصدمات",
+      "image_url": "/uploads/products/prod-122.jpg"
+    },
+    {
+      "id": "PRD-123",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "سوني بلايستيشن 5 سليم نسخة القرص 1TB",
+      "purchase_price": 760000,
+      "sell_price": 836000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "أحدث نسخة PS5 Slim مع يد تحكم DualSense أصلية",
+      "image_url": "/uploads/products/prod-123.webp"
+    },
+    {
+      "id": "PRD-124",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "بلايستيشن 5 سليم يدتين تحكم + شاحن",
+      "purchase_price": 860000,
+      "sell_price": 946000,
+      "colors": [
+        "أبيض",
+        "أسود"
+      ],
+      "details": "باكج عائلي كامل مع يد إضافية وقاعدة شحن مزدوجة",
+      "image_url": "/uploads/products/prod-124.jpg"
+    },
+    {
+      "id": "PRD-125",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "إكس بوكس سيريس إكس 1TB 4K",
+      "purchase_price": 740000,
+      "sell_price": 814000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "أقوى منصة ألعاب بدعم Game Pass وسرعة تحميل فائقة",
+      "image_url": "/uploads/products/prod-125.jpg"
+    },
+    {
+      "id": "PRD-126",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "نينتندو سويتش OLED نسخة العائلة",
+      "purchase_price": 470000,
+      "sell_price": 517000,
+      "colors": [
+        "أبيض",
+        "أحمر"
+      ],
+      "details": "شاشة OLED 7 إنش نابضة بالحياة للعب المنزلي والمتنقل",
+      "image_url": "/uploads/products/prod-126.jpg"
+    },
+    {
+      "id": "PRD-127",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "شاشة قيمنق سامسونج أوديسي G5 قياس 27 إنش منحنية",
+      "purchase_price": 360000,
+      "sell_price": 396000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "دقة QHD ومعدل 165Hz واستجابة 1ms",
+      "image_url": "/uploads/products/prod-127.webp"
+    },
+    {
+      "id": "PRD-128",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "شاشة LG التراوايد 34 إنش للمصممين",
+      "purchase_price": 590000,
+      "sell_price": 649000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "شاشة عريضة للتصميم والمونتاج وتعدد النوافذ",
+      "image_url": "/uploads/products/prod-128.jpg"
+    },
+    {
+      "id": "PRD-129",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "طابعة إيبسون إيكوتانك L3250 لاسلكية ملونة",
+      "purchase_price": 275000,
+      "sell_price": 302000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "نظام حبر تعبئة اقتصادي يطبع آلاف الصفحات بسعر زهيد",
+      "image_url": "/uploads/products/prod-129.jpg"
+    },
+    {
+      "id": "PRD-130",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "طابعة ليزر HP M111w أبيض وأسود Wi-Fi",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "طباعة ليزرية سريعة للمستندات والفواتير عبر الهاتف",
+      "image_url": "/uploads/products/prod-130.jpg"
+    },
+    {
+      "id": "PRD-131",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "جهاز كيس بي سي قيمنق متكامل RTX 4060",
+      "purchase_price": 1380000,
+      "sell_price": 1518000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "معالج i5-14400F، رام 32GB، هارد 1TB NVMe مع تبريد RGB",
+      "image_url": "/uploads/products/prod-131.jpg"
+    },
+    {
+      "id": "PRD-132",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "آي ماك أبل M3 شاشة 24 إنش 4.5K",
+      "purchase_price": 2100000,
+      "sell_price": 2310000,
+      "colors": [
+        "فضي",
+        "أزرق"
+      ],
+      "details": "كمبيوتر مكتبي متكامل فائق الأناقة للتصميم والمكاتب",
+      "image_url": "/uploads/products/prod-132.webp"
+    },
+    {
+      "id": "PRD-133",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "سماعة JBL بارتي بوكس 320 حفلات متنقلة",
+      "purchase_price": 680000,
+      "sell_price": 748000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "قدرة 240 واط، إضاءة ليزر تفاعلية وبطارية 18 ساعة",
+      "image_url": "/uploads/products/prod-133.jpg"
+    },
+    {
+      "id": "PRD-134",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "ساوند بار سوني HT-S40R محيطي 5.1 حقيقي",
+      "purchase_price": 460000,
+      "sell_price": 506000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "مضخم صوت لاسلكي وسماعات خلفية بقوة 600 واط",
+      "image_url": "/uploads/products/prod-134.webp"
+    },
+    {
+      "id": "PRD-135",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "ساوند بار سامسونج Q600C دولبي أتموس",
+      "purchase_price": 520000,
+      "sell_price": 572000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تقنية Q-Symphony تتناغم مع شاشات سامسونج",
+      "image_url": "/uploads/products/prod-135.jpg"
+    },
+    {
+      "id": "PRD-136",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "سماعة أنكر ساوندكور موشن بوم بلس",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "مقاومة للماء IP67 وصوت جهوري نقي للرحلات",
+      "image_url": "/uploads/products/prod-136.jpg"
+    },
+    {
+      "id": "PRD-137",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "سماعة أبل إيربودز برو الجيل الثاني USB-C",
+      "purchase_price": 315000,
+      "sell_price": 346000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "عزل ضوضاء فائق وصوت مكاني ثلاثي الأبعاد",
+      "image_url": "/uploads/products/prod-137.jpg"
+    },
+    {
+      "id": "PRD-138",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "سماعة رأس سوني WH-1000XM5 عزل احترافي",
+      "purchase_price": 440000,
+      "sell_price": 484000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "أفضل عزل ضوضاء في العالم مع بطارية 30 ساعة",
+      "image_url": "/uploads/products/prod-138.webp"
+    },
+    {
+      "id": "PRD-139",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "طقم كاميرات مراقبة هيكفيجن 4 كاميرات 5MP ليلية ملونة",
+      "purchase_price": 420000,
+      "sell_price": 462000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "يشمل DVR هارد 1TB وكابلات مع متابعة من الموبايل",
+      "image_url": "/uploads/products/prod-139.webp"
+    },
+    {
+      "id": "PRD-140",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "كاميرا مراقبة لاسلكية ذكية دوارة 360 درجة Wi-Fi",
+      "purchase_price": 75000,
+      "sell_price": 82000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "تتبع حركة تلقائي وصوت ثنائي الاتجاه للمنازل",
+      "image_url": "/uploads/products/prod-140.jpg"
+    },
+    {
+      "id": "PRD-141",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "راوتر هواوي 5G CPE Pro فائق السرعة",
+      "purchase_price": 285000,
+      "sell_price": 314000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "يدعم شرائح 5G/4G في العراق مع تغطية Wi-Fi 6 قوية",
+      "image_url": "/uploads/products/prod-141.jpg"
+    },
+    {
+      "id": "PRD-142",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-AUDIO",
+      "title": "نظام ميش واي فاي TP-Link Deco ثلاثي القطع",
+      "purchase_price": 230000,
+      "sell_price": 253000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "يغطي المنازل الكبيرة متعددة الطوابق بدون انقطاع",
+      "image_url": "/uploads/products/prod-142.png"
+    },
+    {
+      "id": "PRD-143",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "تخم قنفات زاوية L تركي مخمل فاخر 7 مقاعد",
+      "purchase_price": 1350000,
+      "sell_price": 1485000,
+      "colors": [
+        "رمادي",
+        "بيج",
+        "أزرق"
+      ],
+      "details": "خشب زان متين مع إسفنج ضغط 35 عالي الجودة ومخدات مرفقة",
+      "image_url": "/uploads/products/prod-143.jpg"
+    },
+    {
+      "id": "PRD-144",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طقم كنب استقبال ملكي تركي 8 مقاعد",
+      "purchase_price": 1850000,
+      "sell_price": 2035000,
+      "colors": [
+        "بيج",
+        "ذهبي",
+        "أخضر"
+      ],
+      "details": "قماش كتان تركي قابل للتنظيف وأرجل ذهبية ستانلس",
+      "image_url": "/uploads/products/prod-144.webp"
+    },
+    {
+      "id": "PRD-145",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "تخم جلوس عصري 3+2+1+1 قماش بوكليه",
+      "purchase_price": 1180000,
+      "sell_price": 1298000,
+      "colors": [
+        "أبيض",
+        "بيج",
+        "رمادي"
+      ],
+      "details": "تصميم أوروبي مريح بوسائد ناعمة وظهر طبي مريح",
+      "image_url": "/uploads/products/prod-145.jpg"
+    },
+    {
+      "id": "PRD-146",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "كنبة سرير قابلة للفتح مع صندوق خزن تركي",
+      "purchase_price": 540000,
+      "sell_price": 594000,
+      "colors": [
+        "رمادي",
+        "أزرق",
+        "بيج"
+      ],
+      "details": "تتحول لسرير مزدوج خلال ثوانٍ مع مساحة خزن سفلية",
+      "image_url": "/uploads/products/prod-146.jpg"
+    },
+    {
+      "id": "PRD-147",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "كرسي استرخاء ريكلاينر هزاز ودوار كهربائي",
+      "purchase_price": 490000,
+      "sell_price": 539000,
+      "colors": [
+        "بني",
+        "رمادي",
+        "أسود"
+      ],
+      "details": "مسند قدم كهربائي ومنفذ شحن USB وجلد صناعي ناعم",
+      "image_url": "/uploads/products/prod-147.jpg"
+    },
+    {
+      "id": "PRD-148",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "ميز بلازما مودرن 200 سم خشب MDF مع رخام صناعي",
+      "purchase_price": 260000,
+      "sell_price": 286000,
+      "colors": [
+        "أبيض",
+        "أسود",
+        "بني"
+      ],
+      "details": "أدراج هيدروليك صامتة وإضاءة ديكورية أنيقة",
+      "image_url": "/uploads/products/prod-148.jpg"
+    },
+    {
+      "id": "PRD-149",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طقم طاولات وسط وخدمة 4 قطع سطح مرمر طبيعي",
+      "purchase_price": 240000,
+      "sell_price": 264000,
+      "colors": [
+        "أبيض",
+        "ذهبي",
+        "أسود"
+      ],
+      "details": "هيكل معدني مطلي حرارياً غير قابل للصدأ",
+      "image_url": "/uploads/products/prod-149.jpg"
+    },
+    {
+      "id": "PRD-150",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طقم كراسي استقبال مفردة قطعتين + طاولة",
+      "purchase_price": 410000,
+      "sell_price": 451000,
+      "colors": [
+        "أخضر",
+        "بيج",
+        "أزرق"
+      ],
+      "details": "قطيفة ناعمة مثالية لزوايا الصالة وغرف الضيوف",
+      "image_url": "/uploads/products/prod-150.jpg"
+    },
+    {
+      "id": "PRD-151",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "تخم قنفات تركي موديل إسطنبول L-Shape مع شيزلونج",
+      "purchase_price": 1480000,
+      "sell_price": 1628000,
+      "colors": [
+        "بيج",
+        "رمادي"
+      ],
+      "details": "قابل لعكس جهة الزاوية مع 6 كوشات فاخرة",
+      "image_url": "/uploads/products/prod-151.webp"
+    },
+    {
+      "id": "PRD-152",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "مكتبة حائط ديكورية للتلفزيون حتى 75 بوصة",
+      "purchase_price": 470000,
+      "sell_price": 517000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "أرفف جانبية مضيئة وخزائن مغلقة للتخزين",
+      "image_url": "/uploads/products/prod-152.jpg"
+    },
+    {
+      "id": "PRD-153",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "كنبة ثلاثية كلاسيك جلد طبيعي فاخر",
+      "purchase_price": 920000,
+      "sell_price": 1012000,
+      "colors": [
+        "بني",
+        "أسود"
+      ],
+      "details": "جلد متين مع خياطة متقنة وراحة فائقة للظهر",
+      "image_url": "/uploads/products/prod-153.jpg"
+    },
+    {
+      "id": "PRD-154",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طاولة قهوة ذكية مع ثلاجة مدمجة وسماعة بلوتوث",
+      "purchase_price": 880000,
+      "sell_price": 968000,
+      "colors": [
+        "أبيض",
+        "أسود"
+      ],
+      "details": "شاحن لاسلكي علوي ودرجان تبريد للمشروبات",
+      "image_url": "/uploads/products/prod-154.jpg"
+    },
+    {
+      "id": "PRD-155",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "بوف دائري مخمل مع تخزين داخلي",
+      "purchase_price": 85000,
+      "sell_price": 94000,
+      "colors": [
+        "ذهبي",
+        "أخضر",
+        "رمادي"
+      ],
+      "details": "عملي وأنيق للجلوس أو مسند أقدام مع مساحة خزن",
+      "image_url": "/uploads/products/prod-155.jpg"
+    },
+    {
+      "id": "PRD-156",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "كونسول مدخل منزل مرآة ذهبية وسطح رخام",
+      "purchase_price": 290000,
+      "sell_price": 319000,
+      "colors": [
+        "ذهبي",
+        "أبيض"
+      ],
+      "details": "إضافة فاخرة لمدخل المنزل مع مرآة دائرية مضيئة",
+      "image_url": "/uploads/products/prod-156.jpg"
+    },
+    {
+      "id": "PRD-157",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "تخم ديوانية عربي أرضي فاخر 10 أمتار",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "أحمر",
+        "بيج",
+        "ذهبي"
+      ],
+      "details": "سجاد وخياطة متقنة مع مساند ظهر ومرفق مريحة",
+      "image_url": "/uploads/products/prod-157.jpg"
+    },
+    {
+      "id": "PRD-158",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "أرجوحة عش العصفور للصالات والحدائق لشخصين",
+      "purchase_price": 320000,
+      "sell_price": 352000,
+      "colors": [
+        "أسود",
+        "أبيض",
+        "بيج"
+      ],
+      "details": "هيكل حديد ثقيل يتحمل 200 كغم مع وسائد سميكة",
+      "image_url": "/uploads/products/prod-158.jpg"
+    },
+    {
+      "id": "PRD-159",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طقم صالة مخمل تركي 5 مقاعد لون كحلي ملكي",
+      "purchase_price": 1090000,
+      "sell_price": 1199000,
+      "colors": [
+        "أزرق",
+        "ذهبي"
+      ],
+      "details": "لون كحلي داكن مع أرجل ذهبية ولمسة فندقية",
+      "image_url": "/uploads/products/prod-159.jpg"
+    },
+    {
+      "id": "PRD-160",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "خزانة عرض كريستال زجاجية بإنارة LED",
+      "purchase_price": 370000,
+      "sell_price": 407000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "لحفظ التحف وأطقم الضيافة بـ 4 أرفف زجاجية مقواة",
+      "image_url": "/uploads/products/prod-160.jpg"
+    },
+    {
+      "id": "PRD-161",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "غرفة نوم تركي كوين 6 أبواب سحاب موديل أنطاليا",
+      "purchase_price": 2250000,
+      "sell_price": 2475000,
+      "colors": [
+        "أبيض",
+        "بيج"
+      ],
+      "details": "خشب تركي درجة أولى مع ميز تواليت بمرآة LED وكومودينات",
+      "image_url": "/uploads/products/prod-161.jpg"
+    },
+    {
+      "id": "PRD-162",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "غرفة نوم ملكية 7 قطع خشب جوز مع كوشينغ",
+      "purchase_price": 2650000,
+      "sell_price": 2915000,
+      "colors": [
+        "بني",
+        "بيج"
+      ],
+      "details": "دولاب كبير بأبواب هيدروليك وسرير هيدروليك بخزن سفلي",
+      "image_url": "/uploads/products/prod-162.jpg"
+    },
+    {
+      "id": "PRD-163",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "سرير نفرين كينغ سايز 200x180 مخمل كابوتنيه",
+      "purchase_price": 640000,
+      "sell_price": 704000,
+      "colors": [
+        "رمادي",
+        "بيج",
+        "أبيض"
+      ],
+      "details": "مع صندوق تخزين هيدروليك متكامل أسفل المرتبة",
+      "image_url": "/uploads/products/prod-163.jpg"
+    },
+    {
+      "id": "PRD-164",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "دوشك طبي أورثوبيديك كينغ 200x180 ارتفاع 30 سم",
+      "purchase_price": 380000,
+      "sell_price": 418000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "سبرنغ جيب منفصل + طبقة ميموري فوم لدعم العمود الفقري",
+      "image_url": "/uploads/products/prod-164.jpg"
+    },
+    {
+      "id": "PRD-165",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "دوشك طبي نفر ونص 200x120 طبقتين",
+      "purchase_price": 220000,
+      "sell_price": 242000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "قماش قطني مضاد للحساسية مع ضمان 5 سنوات",
+      "image_url": "/uploads/products/prod-165.jpg"
+    },
+    {
+      "id": "PRD-166",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "دولاب ملابس 4 أبواب مرآة وسط أبيض مطفي",
+      "purchase_price": 590000,
+      "sell_price": 649000,
+      "colors": [
+        "أبيض",
+        "رمادي"
+      ],
+      "details": "تقسيمات داخلية للبدلات والأدراج مع سكة صامتة",
+      "image_url": "/uploads/products/prod-166.jpg"
+    },
+    {
+      "id": "PRD-167",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "غرفة نوم أطفال كاملة سريرين + دولاب + مكتب",
+      "purchase_price": 1280000,
+      "sell_price": 1408000,
+      "colors": [
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "طلاء مائي آمن للأطفال بتصميم عصري عملي",
+      "image_url": "/uploads/products/prod-167.webp"
+    },
+    {
+      "id": "PRD-168",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "سرير طابقين خشب زان متين مع أدراج سلم",
+      "purchase_price": 560000,
+      "sell_price": 616000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "حواجز أمان علوية وسلالم بأدراج تخزين ذكية",
+      "image_url": "/uploads/products/prod-168.jpg"
+    },
+    {
+      "id": "PRD-169",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "طقم ميز طعام رخام 8 كراسي مخمل فاخر",
+      "purchase_price": 1150000,
+      "sell_price": 1265000,
+      "colors": [
+        "أبيض",
+        "رمادي",
+        "ذهبي"
+      ],
+      "details": "سطح رخام طبيعي مقوى سهل التنظيف مع كراسي مبطنة",
+      "image_url": "/uploads/products/prod-169.webp"
+    },
+    {
+      "id": "PRD-170",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "طقم ميز طعام مودرن 6 كراسي خشب زان",
+      "purchase_price": 780000,
+      "sell_price": 858000,
+      "colors": [
+        "بني",
+        "بيج"
+      ],
+      "details": "مناسب للمطابخ والصالات المتوسطة بتصميم تركي",
+      "image_url": "/uploads/products/prod-170.jpg"
+    },
+    {
+      "id": "PRD-171",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "ميز طعام مطبخ دائري 4 كراسي",
+      "purchase_price": 430000,
+      "sell_price": 473000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "حجم مثالي للشقق مع كراسي مريحة سهلة التنظيف",
+      "image_url": "/uploads/products/prod-171.jpg"
+    },
+    {
+      "id": "PRD-172",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "تسريحة غرفة نوم مضيئة LED مع كرسي مخمل",
+      "purchase_price": 310000,
+      "sell_price": 341000,
+      "colors": [
+        "أبيض",
+        "بيج"
+      ],
+      "details": "مرآة دائرية بتاتش 3 ألوان إضاءة و5 أدراج مكياج",
+      "image_url": "/uploads/products/prod-172.jpg"
+    },
+    {
+      "id": "PRD-173",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "مجموعة سرير مفرد مع دوشك وكومودينة",
+      "purchase_price": 420000,
+      "sell_price": 462000,
+      "colors": [
+        "رمادي",
+        "أبيض"
+      ],
+      "details": "جاهز للاستخدام مباشرة لغرف الشباب والضيوف",
+      "image_url": "/uploads/products/prod-173.jpg"
+    },
+    {
+      "id": "PRD-174",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "خزانة ملابس قماشية معدنية كبيرة مقواة",
+      "purchase_price": 95000,
+      "sell_price": 105000,
+      "colors": [
+        "رمادي",
+        "أسود"
+      ],
+      "details": "مواسير ستيل سميكة تتحمل الأوزان وسهلة التركيب",
+      "image_url": "/uploads/products/prod-174.jpg"
+    },
+    {
+      "id": "PRD-175",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "دوشك هوائي كهربائي للضيوف مزدوج مدمج بمضخة",
+      "purchase_price": 110000,
+      "sell_price": 121000,
+      "colors": [
+        "أزرق",
+        "أسود"
+      ],
+      "details": "ينتفخ تلقائياً خلال 3 دقائق مع حقيبة حفظ",
+      "image_url": "/uploads/products/prod-175.jpg"
+    },
+    {
+      "id": "PRD-176",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "كمودينو جانبي ذكي بشاحن لاسلكي ودرجين",
+      "purchase_price": 135000,
+      "sell_price": 148000,
+      "colors": [
+        "أبيض",
+        "أسود"
+      ],
+      "details": "مزود بإضاءة ليلية ومنافذ شحن USB وسماعة",
+      "image_url": "/uploads/products/prod-176.jpg"
+    },
+    {
+      "id": "PRD-177",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "غرفة نوم عرسان تركي فاخرة لون كريمي وذهبي",
+      "purchase_price": 2850000,
+      "sell_price": 3135000,
+      "colors": [
+        "بيج",
+        "ذهبي"
+      ],
+      "details": "تصميم كلاسيكي حديث بأجود الأخشاب والمفصلات الإيطالية",
+      "image_url": "/uploads/products/prod-177.jpg"
+    },
+    {
+      "id": "PRD-178",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "بوفيه سفرة طعام بـ 4 أبواب وأدراج للمطبخ",
+      "purchase_price": 480000,
+      "sell_price": 528000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "مساحة تخزين واسعة لأطقم الضيافة والأواني",
+      "image_url": "/uploads/products/prod-178.jpg"
+    },
+    {
+      "id": "PRD-179",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "مكتب مدير تنفيذي 180 سم مع وحدة أدراج جانبية",
+      "purchase_price": 440000,
+      "sell_price": 484000,
+      "colors": [
+        "بني",
+        "أسود"
+      ],
+      "details": "سطح مقاوم للخدش مع فتحة كابلات مخفية",
+      "image_url": "/uploads/products/prod-179.webp"
+    },
+    {
+      "id": "PRD-180",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "كرسي مكتبي طبي شبكي هيدروليك مع مسند رأس",
+      "purchase_price": 195000,
+      "sell_price": 215000,
+      "colors": [
+        "أسود",
+        "رمادي"
+      ],
+      "details": "دعم قطني قابل للتعديل ومريح لساعات العمل الطويلة",
+      "image_url": "/uploads/products/prod-180.jpg"
+    },
+    {
+      "id": "PRD-181",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "كرسي قيمنق احترافي مع وسادة رقبة وظهر",
+      "purchase_price": 230000,
+      "sell_price": 253000,
+      "colors": [
+        "أسود",
+        "أحمر",
+        "أزرق"
+      ],
+      "details": "يميل بزاوية 170 درجة مع مساند يد رباعية الحركة",
+      "image_url": "/uploads/products/prod-181.jpg"
+    },
+    {
+      "id": "PRD-182",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "طاولة دراسة ومكتب كمبيوتر 120 سم مع رفوف",
+      "purchase_price": 155000,
+      "sell_price": 170000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "تصميم ذكي للغرف الطلابية والعمل من المنزل",
+      "image_url": "/uploads/products/prod-182.jpg"
+    },
+    {
+      "id": "PRD-183",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "طقم جلسة حدائق رتان 4 أشخاص + طاولة زجاجية",
+      "purchase_price": 580000,
+      "sell_price": 638000,
+      "colors": [
+        "بني",
+        "بيج",
+        "رمادي"
+      ],
+      "details": "رتان مقاوم للشمس والأمطار مع كوشات مقاومة للماء",
+      "image_url": "/uploads/products/prod-183.jpg"
+    },
+    {
+      "id": "PRD-184",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "طقم شاي خارجي للحدائق طاولة وكرسيين",
+      "purchase_price": 240000,
+      "sell_price": 264000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "ألمنيوم مصبوب مقاوم للصدأ مثالي للبلكونة والحديقة",
+      "image_url": "/uploads/products/prod-184.jpg"
+    },
+    {
+      "id": "PRD-185",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "خزانة أحذية خشبية مودرن 4 رفوف سعة 24 زوج",
+      "purchase_price": 170000,
+      "sell_price": 187000,
+      "colors": [
+        "أبيض",
+        "بني"
+      ],
+      "details": "أبواب قلاب توفر المساحة مع تهوية خلفية",
+      "image_url": "/uploads/products/prod-185.jpg"
+    },
+    {
+      "id": "PRD-186",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "مكتبة كتب 5 طوابق ستيل وخشب ديكورية",
+      "purchase_price": 145000,
+      "sell_price": 160000,
+      "colors": [
+        "أسود",
+        "بني"
+      ],
+      "details": "هيكل معدني متين لترتيب الكتب والتحف",
+      "image_url": "/uploads/products/prod-186.jpg"
+    },
+    {
+      "id": "PRD-187",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "مظلة حدائق جانبية 3 أمتار مع قاعدة ثقيلة",
+      "purchase_price": 290000,
+      "sell_price": 319000,
+      "colors": [
+        "بيج",
+        "أخضر",
+        "رمادي"
+      ],
+      "details": "دوارة 360 درجة تحمي من شمس الصيف القوية",
+      "image_url": "/uploads/products/prod-187.jpg"
+    },
+    {
+      "id": "PRD-188",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-OFFICE",
+      "title": "طاولة اجتماعات مكتبية 240 سم لـ 8 أشخاص",
+      "purchase_price": 690000,
+      "sell_price": 759000,
+      "colors": [
+        "بني",
+        "أسود"
+      ],
+      "details": "منافذ كهرباء وشبكة مدمجة بوسط الطاولة",
+      "image_url": "/uploads/products/prod-188.jpg"
+    },
+    {
+      "id": "PRD-189",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة دايسون V15 اللاسلكية بالليزر",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "ذهبي",
+        "رمادي"
+      ],
+      "details": "كشف الغبار بالليزر وبطارية 60 دقيقة مع شاشة LCD",
+      "image_url": "/uploads/products/prod-189.jpg"
+    },
+    {
+      "id": "PRD-190",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة بوش الألمانية برميلية 2200 واط بدون كيس",
+      "purchase_price": 240000,
+      "sell_price": 264000,
+      "colors": [
+        "أحمر",
+        "أسود"
+      ],
+      "details": "فلتر HEPA لغرف الحساسية وسلك طويل 10 أمتار",
+      "image_url": "/uploads/products/prod-190.webp"
+    },
+    {
+      "id": "PRD-191",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة سامسونج شفط 2000 واط مع فلتر سايكلون",
+      "purchase_price": 175000,
+      "sell_price": 193000,
+      "colors": [
+        "أزرق",
+        "أسود"
+      ],
+      "details": "قوة شفط ثابتة مع فرشاة خاصة للسجاد وشعر الحيوانات",
+      "image_url": "/uploads/products/prod-191.jpg"
+    },
+    {
+      "id": "PRD-192",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة روبوت ذكية روبوروك S8 مسح وكنس",
+      "purchase_price": 720000,
+      "sell_price": 792000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "رسم خرائط الليزر LiDAR وتفريغ ذاتي ومسح بالاهتزاز",
+      "image_url": "/uploads/products/prod-192.jpg"
+    },
+    {
+      "id": "PRD-193",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة غسيل السجاد بيسل بروهيت 2X",
+      "purchase_price": 460000,
+      "sell_price": 506000,
+      "colors": [
+        "أسود",
+        "أحمر"
+      ],
+      "details": "تنظيف وغسل السجاد والكنب بالماء الساخن والفرش الدوارة",
+      "image_url": "/uploads/products/prod-193.jpg"
+    },
+    {
+      "id": "PRD-194",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكنسة فاكير برميلية جاف ورطب 2400 واط",
+      "purchase_price": 195000,
+      "sell_price": 215000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تشفط الماء والأتربة بسعة خزان 20 لتر ستانلس",
+      "image_url": "/uploads/products/prod-194.jpg"
+    },
+    {
+      "id": "PRD-195",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكواة بخار عمودية فيليبس للملابس 2000 واط",
+      "purchase_price": 145000,
+      "sell_price": 160000,
+      "colors": [
+        "أسود",
+        "ذهبي"
+      ],
+      "details": "تسخين خلال 45 ثانية آمنة للعباءات والبدلات الحريرية",
+      "image_url": "/uploads/products/prod-195.jpg"
+    },
+    {
+      "id": "PRD-196",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكواة بخار تيفال إكسبرس مضغوطة عالية الضغط",
+      "purchase_price": 190000,
+      "sell_price": 209000,
+      "colors": [
+        "أزرق",
+        "أبيض"
+      ],
+      "details": "قاعدة سيراميك ناعمة لا تحرق الملابس وبخار مستمر 120g/min",
+      "image_url": "/uploads/products/prod-196.jpg"
+    },
+    {
+      "id": "PRD-197",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "غسالة سيارات وضغط عالي كارشر K4 الألمانية",
+      "purchase_price": 280000,
+      "sell_price": 308000,
+      "colors": [
+        "أصفر",
+        "أسود"
+      ],
+      "details": "ضغط 130 بار لغسل السيارات والطارمة والسجاد",
+      "image_url": "/uploads/products/prod-197.jpg"
+    },
+    {
+      "id": "PRD-198",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "جهاز تعقيم وتنظيف بالبخار كارشر SC3",
+      "purchase_price": 230000,
+      "sell_price": 253000,
+      "colors": [
+        "أصفر",
+        "أسود"
+      ],
+      "details": "يعقم السيراميك والمطابخ بنسبة 99.9% بالبخار بدون مواد كيميائية",
+      "image_url": "/uploads/products/prod-198.jpg"
+    },
+    {
+      "id": "PRD-199",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "ممسحة أرضيات بخارية دوارة لاسلكية",
+      "purchase_price": 125000,
+      "sell_price": 138000,
+      "colors": [
+        "أبيض",
+        "رمادي"
+      ],
+      "details": "رذاذ ماء وبطارية شحن مع وسادات قابلة للغسل",
+      "image_url": "/uploads/products/prod-199.jpg"
+    },
+    {
+      "id": "PRD-200",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مجففة وسلة غسيل ستيل قابلة للطي ثلاثية الطبقات",
+      "purchase_price": 55000,
+      "sell_price": 61000,
+      "colors": [
+        "فضي",
+        "أبيض"
+      ],
+      "details": "تتحمل 40 كغم وتُطوى بسهولة للتخزين",
+      "image_url": "/uploads/products/prod-200.jpg"
+    },
+    {
+      "id": "PRD-201",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "سجاد تركي حريري فاخر قياس 3x4 متر مودرن",
+      "purchase_price": 340000,
+      "sell_price": 374000,
+      "colors": [
+        "بيج",
+        "رمادي",
+        "ذهبي"
+      ],
+      "details": "ملمس حريري ناعم 1200 غرزة مضاد للانزلاق والوبر",
+      "image_url": "/uploads/products/prod-201.jpg"
+    },
+    {
+      "id": "PRD-202",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "زولية إيراني كلاسيك قياس 2.5x3.5 متر نقشة تبريز",
+      "purchase_price": 490000,
+      "sell_price": 539000,
+      "colors": [
+        "أحمر",
+        "بيج",
+        "أزرق"
+      ],
+      "details": "نسيج كثيف فاخر بألوان ثابتة تزين صالات الاستقبال",
+      "image_url": "/uploads/products/prod-202.jpg"
+    },
+    {
+      "id": "PRD-203",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "سجاد تركي قياس 2x3 متر لغرف النوم",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "رمادي",
+        "أبيض",
+        "بيج"
+      ],
+      "details": "ألوان هادئة دافئة وملمس قطني مريح للقدمين",
+      "image_url": "/uploads/products/prod-203.jpg"
+    },
+    {
+      "id": "PRD-204",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "طقم دواسات وممرات تركية 3 قطع",
+      "purchase_price": 115000,
+      "sell_price": 127000,
+      "colors": [
+        "رمادي",
+        "بيج"
+      ],
+      "details": "مقاوم للبقع وسهل الغسل المنزلي",
+      "image_url": "/uploads/products/prod-204.jpg"
+    },
+    {
+      "id": "PRD-205",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "بطانية شتوية مزدوجة نفرين محفورة 7 كغم تركية",
+      "purchase_price": 95000,
+      "sell_price": 105000,
+      "colors": [
+        "بني",
+        "بيج",
+        "أحمر"
+      ],
+      "details": "دفء فائق وملمس ناعم مضاد للكهرباء الساكنة",
+      "image_url": "/uploads/products/prod-205.jpg"
+    },
+    {
+      "id": "PRD-206",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "طقم لحاف عرسان تركي قطن 100% — 8 قطع",
+      "purchase_price": 165000,
+      "sell_price": 182000,
+      "colors": [
+        "أبيض",
+        "بيج",
+        "ذهبي"
+      ],
+      "details": "يشمل لحاف + شرشف مطاط + 4 وجوه مخاد + 2 كوشن",
+      "image_url": "/uploads/products/prod-206.jpg"
+    },
+    {
+      "id": "PRD-207",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "طقم شرشف ومخاد قطني مصري نفرين 6 قطع",
+      "purchase_price": 68000,
+      "sell_price": 75000,
+      "colors": [
+        "أبيض",
+        "رمادي",
+        "أزرق"
+      ],
+      "details": "قطن 400 خيط بارد ومريح لصيف العراق",
+      "image_url": "/uploads/products/prod-207.jpg"
+    },
+    {
+      "id": "PRD-208",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "بردات بلاك أوت عازلة للضوء والحرارة قطعتين مع تول",
+      "purchase_price": 130000,
+      "sell_price": 143000,
+      "colors": [
+        "رمادي",
+        "بيج",
+        "ذهبي"
+      ],
+      "details": "جاهزة للتركيب قياس 300x280 سم بحلقات ستيل",
+      "image_url": "/uploads/products/prod-208.jpg"
+    },
+    {
+      "id": "PRD-209",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "سجادة صلاة تركية طبية مبطنة بالموموري فوم",
+      "purchase_price": 35000,
+      "sell_price": 38000,
+      "colors": [
+        "أخضر",
+        "أزرق",
+        "بيج"
+      ],
+      "details": "سمك 2 سم تريح الركبتين أثناء الصلاة",
+      "image_url": "/uploads/products/prod-209.jpg"
+    },
+    {
+      "id": "PRD-210",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "مخاد فندقية طبية مضادة للشخير طقم قطعتين",
+      "purchase_price": 55000,
+      "sell_price": 61000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "حشوة مايكروفايبر فاخرة تحافظ على استقامة الرقبة",
+      "image_url": "/uploads/products/prod-210.jpg"
+    },
+    {
+      "id": "PRD-211",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "فرشة جوارب وأغطية قنفات تركية مطاطية 4 قطع",
+      "purchase_price": 120000,
+      "sell_price": 132000,
+      "colors": [
+        "رمادي",
+        "بيج",
+        "بني"
+      ],
+      "details": "تحمي القنفات وتجدد شكلها وتنغسل بالغسالة",
+      "image_url": "/uploads/products/prod-211.jpg"
+    },
+    {
+      "id": "PRD-212",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CARPETS",
+      "title": "بساط صيفي خفيف قابل للغسل 2x3 متر",
+      "purchase_price": 85000,
+      "sell_price": 94000,
+      "colors": [
+        "أزرق",
+        "بيج"
+      ],
+      "details": "عملي لغرف المعيشة والمطابخ بخلفية مانعة للانزلاق",
+      "image_url": "/uploads/products/prod-212.webp"
+    },
+    {
+      "id": "PRD-213",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "سيت قدور جرانيت ألماني 14 قطعة مقاوم للخدش",
+      "purchase_price": 260000,
+      "sell_price": 286000,
+      "colors": [
+        "أسود",
+        "رمادي",
+        "أحمر"
+      ],
+      "details": "توزيع حراري متساوٍ مع أغطية بايركس ومقابض سيليكون",
+      "image_url": "/uploads/products/prod-213.jpg"
+    },
+    {
+      "id": "PRD-214",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "سيت قدور ستانلس ستيل كركماز التركي 10 قطع",
+      "purchase_price": 290000,
+      "sell_price": 319000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "ستانلس 18/10 صحي مع قاعدة ثلاثية سميكة",
+      "image_url": "/uploads/products/prod-214.jpg"
+    },
+    {
+      "id": "PRD-215",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "طقم صيني فرفوري فاخر 72 قطعة لـ 12 شخص",
+      "purchase_price": 320000,
+      "sell_price": 352000,
+      "colors": [
+        "أبيض",
+        "ذهبي"
+      ],
+      "details": "بورسلين نقي مزخرف بإطار ذهبي يصلح للعزائم والمناسبات",
+      "image_url": "/uploads/products/prod-215.jpg"
+    },
+    {
+      "id": "PRD-216",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "طقم شوك وملاعق وسكاكين 84 قطعة حقيبة فاخرة",
+      "purchase_price": 145000,
+      "sell_price": 160000,
+      "colors": [
+        "فضي",
+        "ذهبي"
+      ],
+      "details": "ستانلس مقاوم للصدأ في حقيبة عرض جلدية",
+      "image_url": "/uploads/products/prod-216.jpg"
+    },
+    {
+      "id": "PRD-217",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "قدر ضغط ستانلس تيفال سكيور 8 لتر أمان مزدوج",
+      "purchase_price": 155000,
+      "sell_price": 170000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "يطهو اللحم والبقوليات بنصف الوقت مع صمام أمان",
+      "image_url": "/uploads/products/prod-217.webp"
+    },
+    {
+      "id": "PRD-218",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "طقم ترامس شاي وقهوة زجاجية مزدوجة حبتين",
+      "purchase_price": 75000,
+      "sell_price": 82000,
+      "colors": [
+        "ذهبي",
+        "فضي",
+        "أبيض"
+      ],
+      "details": "تحفظ الحرارة 24 ساعة بتصميم عربي أنيق",
+      "image_url": "/uploads/products/prod-218.jpg"
+    },
+    {
+      "id": "PRD-219",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "عاكس طاقة شمسية هايبرد 3.5kVA للمنازل",
+      "purchase_price": 580000,
+      "sell_price": 638000,
+      "colors": [
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "تحويل تلقائي فوري بدون إطفاء الأجهزة والحاسبات",
+      "image_url": "/uploads/products/prod-219.webp"
+    },
+    {
+      "id": "PRD-220",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "بطارية ليثيوم فوسفات 24V 100Ah للعاكس والطاقة",
+      "purchase_price": 740000,
+      "sell_price": 814000,
+      "colors": [
+        "أسود",
+        "رمادي"
+      ],
+      "details": "عمر افتراضي 6000 دورة شحن مع نظام حماية BMS ذكي",
+      "image_url": "/uploads/products/prod-220.jpg"
+    },
+    {
+      "id": "PRD-221",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "بطارية جل 200 أمبير 12V للإنفرتر المنزلي",
+      "purchase_price": 285000,
+      "sell_price": 314000,
+      "colors": [
+        "أسود",
+        "رمادي"
+      ],
+      "details": "تفريغ عميق مخصصة لمحولات الكهرباء المنزلية",
+      "image_url": "/uploads/products/prod-221.jpg"
+    },
+    {
+      "id": "PRD-222",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "منقي هواء ذكي شاومي 4 برو للغبار والحساسية",
+      "purchase_price": 260000,
+      "sell_price": 286000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "فلتر HEPA يزيل العواصف الترابية والدخان خلال دقائق",
+      "image_url": "/uploads/products/prod-222.jpg"
+    },
+    {
+      "id": "PRD-223",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "جهاز ترطيب وتنقية جو مع فواحة عطرية 5 لتر",
+      "purchase_price": 68000,
+      "sell_price": 75000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "يعمل بصمت 35 ساعة متواصلة لغرف النوم",
+      "image_url": "/uploads/products/prod-223.jpg"
+    },
+    {
+      "id": "PRD-224",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "مجموعة حافظات طعام بايركس زجاجية محكمة 10 قطع",
+      "purchase_price": 62000,
+      "sell_price": 68000,
+      "colors": [
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "آمنة للفرن والمايكروويف والفريزر بأغطية سيليكون",
+      "image_url": "/uploads/products/prod-224.jpg"
+    },
+    {
+      "id": "PRD-225",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "سبلت ميديا ستاند عمودي 3 طن للصالات",
+      "purchase_price": 1320000,
+      "sell_price": 1452000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "ضاغط تروبيكال يتحمل 56 درجة وتبريد سريع للمساحات الكبيرة",
+      "image_url": "/uploads/products/prod-225.webp"
+    },
+    {
+      "id": "PRD-226",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-AC",
+      "title": "مبردة هواء ديجيتال 100 لتر ريموت وتبريد مزدوج",
+      "purchase_price": 275000,
+      "sell_price": 302000,
+      "colors": [
+        "رمادي",
+        "أبيض"
+      ],
+      "details": "تبريد 3 جهات وخلايا عشبية عالية الكفاءة",
+      "image_url": "/uploads/products/prod-226.jpg"
+    },
+    {
+      "id": "PRD-227",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "ثلاجة فريجيدير الأمريكية 25 قدم ستيل",
+      "purchase_price": 1290000,
+      "sell_price": 1419000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "توزيع هواء متعدد المسارات وحفظ طويل للخضار",
+      "image_url": "/uploads/products/prod-227.jpg"
+    },
+    {
+      "id": "PRD-228",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-FRIDGE",
+      "title": "مجمدة عمودية LG انفرتر 7 أدراج بدون ثلج",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "موتور انفرتر ذكي بتجميد فوري وصمت تام",
+      "image_url": "/uploads/products/prod-228.jpg"
+    },
+    {
+      "id": "PRD-229",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "غسالة LG 12 كيلو أوتوماتيك مع بخار Wi-Fi",
+      "purchase_price": 890000,
+      "sell_price": 979000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "تشغيل ومراقبة عبر تطبيق ThinQ وحلة كبيرة للبطانيات",
+      "image_url": "/uploads/products/prod-229.webp"
+    },
+    {
+      "id": "PRD-230",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-WASHER",
+      "title": "نشافة ملابس بوش ألمانية 8 كيلو",
+      "purchase_price": 810000,
+      "sell_price": 891000,
+      "colors": [
+        "أبيض"
+      ],
+      "details": "حساس رطوبة يحمي الملابس من الانكماش",
+      "image_url": "/uploads/products/prod-230.jpg"
+    },
+    {
+      "id": "PRD-231",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "فرن كهربائي مدمج بيكو 72 لتر مع مسبار حراري",
+      "purchase_price": 610000,
+      "sell_price": 671000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "تحمير مثالي وخاصية تنظيف ذاتي بالبخار",
+      "image_url": "/uploads/products/prod-231.png"
+    },
+    {
+      "id": "PRD-232",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "خلاط يدوي هاند بلندر براون 1000 واط طقم كامل",
+      "purchase_price": 125000,
+      "sell_price": 138000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "مع خفاقة ومفرمة بصل وكأس قياس",
+      "image_url": "/uploads/products/prod-232.jpg"
+    },
+    {
+      "id": "PRD-233",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "سخانات وتوستر خبز فيليبس فتحتين ستيل",
+      "purchase_price": 65000,
+      "sell_price": 72000,
+      "colors": [
+        "فضي",
+        "أسود"
+      ],
+      "details": "7 درجات تحميص مع صينية فتات قابلة للإزالة",
+      "image_url": "/uploads/products/prod-233.jpg"
+    },
+    {
+      "id": "PRD-234",
+      "category_id": "CAT-APPLIANCES",
+      "subcategory_id": "SUB-KITCHEN-APP",
+      "title": "صانعة وافل وكريب كهربائية مزدوجة 1200 واط",
+      "purchase_price": 78000,
+      "sell_price": 86000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "سطح غير لاصق وتحكم بدرجة التحمير",
+      "image_url": "/uploads/products/prod-234.jpg"
+    },
+    {
+      "id": "PRD-235",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة سوني برافيا 55 بوصة 4K أندرويد",
+      "purchase_price": 980000,
+      "sell_price": 1078000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "صورة سينمائية نقية وحركة سلسة لمباريات كرة القدم",
+      "image_url": "/uploads/products/prod-235.jpg"
+    },
+    {
+      "id": "PRD-236",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-TV",
+      "title": "شاشة هايسنس 85 بوصة 4K سمارت للصالات",
+      "purchase_price": 1890000,
+      "sell_price": 2079000,
+      "colors": [
+        "أسود"
+      ],
+      "details": "شاشة ضخمة بألوان HDR زاهية وصوت قوي",
+      "image_url": "/uploads/products/prod-236.webp"
+    },
+    {
+      "id": "PRD-237",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "هاتف سامسونج جالكسي Z Flip 6 القابل للطي 256GB",
+      "purchase_price": 1420000,
+      "sell_price": 1562000,
+      "colors": [
+        "أزرق",
+        "فضي",
+        "أسود"
+      ],
+      "details": "تصميم قابل للطي أنيق وشاشة خارجية ذكية",
+      "image_url": "/uploads/products/prod-237.jpg"
+    },
+    {
+      "id": "PRD-238",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-PHONES",
+      "title": "هاتف ريلمي 13 برو بلس 512GB كاميرا سوني",
+      "purchase_price": 560000,
+      "sell_price": 616000,
+      "colors": [
+        "ذهبي",
+        "أخضر"
+      ],
+      "details": "تقريب بصري 3x وشحن 80 واط فائق السرعة",
+      "image_url": "/uploads/products/prod-238.png"
+    },
+    {
+      "id": "PRD-239",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لابتوب HP بافيليون x360 شاشة لمس قلاب",
+      "purchase_price": 980000,
+      "sell_price": 1078000,
+      "colors": [
+        "فضي"
+      ],
+      "details": "يتحول لتابلت مع قلم لمس للمحاضرات والعروض",
+      "image_url": "/uploads/products/prod-239.jpg"
+    },
+    {
+      "id": "PRD-240",
+      "category_id": "CAT-ELECTRONICS",
+      "subcategory_id": "SUB-LAPTOPS",
+      "title": "لوحة مفاتيح وماوس قيمنق ميكانيكي لاسلكي",
+      "purchase_price": 110000,
+      "sell_price": 121000,
+      "colors": [
+        "أسود",
+        "أبيض"
+      ],
+      "details": "إضاءة RGB وتبديل سريع للاستجابة العالية",
+      "image_url": "/uploads/products/prod-240.jpg"
+    },
+    {
+      "id": "PRD-241",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-LIVING",
+      "title": "طقم كنب مودرن إيطالي لون أبيض كريمي 6 مقاعد",
+      "purchase_price": 1620000,
+      "sell_price": 1782000,
+      "colors": [
+        "أبيض",
+        "بيج"
+      ],
+      "details": "تصميم فندقي فاخر بأذرع عريضة وقماش تيدي ناعم",
+      "image_url": "/uploads/products/prod-241.jpg"
+    },
+    {
+      "id": "PRD-242",
+      "category_id": "CAT-FURNITURE",
+      "subcategory_id": "SUB-BEDROOM",
+      "title": "مكتبة أطفال ومجموعة رفوف ألعاب خشبية",
+      "purchase_price": 210000,
+      "sell_price": 231000,
+      "colors": [
+        "أبيض",
+        "أزرق"
+      ],
+      "details": "حواف دائرية آمنة وأدراج قماشية منظمة",
+      "image_url": "/uploads/products/prod-242.jpg"
+    },
+    {
+      "id": "PRD-243",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-CLEANING",
+      "title": "مكوى بخار محمول للسفر فيليبس قابل للطي",
+      "purchase_price": 72000,
+      "sell_price": 79000,
+      "colors": [
+        "أزرق",
+        "أبيض"
+      ],
+      "details": "خفيف وسريع التسخين خلال 30 ثانية للرحلات",
+      "image_url": "/uploads/products/prod-243.webp"
+    },
+    {
+      "id": "PRD-244",
+      "category_id": "CAT-HOME",
+      "subcategory_id": "SUB-COOKWARE",
+      "title": "مقلاة هوائية مع شواية فحم بدون دخان منزلية",
+      "purchase_price": 195000,
+      "sell_price": 215000,
+      "colors": [
+        "أسود",
+        "فضي"
+      ],
+      "details": "شوي الكباب والتكة بالمنزل بدون دخان",
+      "image_url": "/uploads/products/prod-244.jpg"
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+export type UserRole = 'CUSTOMER' | 'SUPPLIER' | 'ACCOUNTANT' | 'PROCUREMENT' | 'SUPER_ADMIN';
+
+export interface Principal {
+  role: UserRole;
+  userId?: string;
+  cardNumber?: string;
+  staffId?: string;
+  username?: string;
+  fullName: string | null;
+  phone?: string | null;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+}
+
+export interface Subcategory {
+  id: string;
+  category_id: string;
+  name: string;
+}
+
+export interface Product {
+  id: string;
+  category_id: string;
+  subcategory_id: string;
+  category_name: string;
+  subcategory_name: string;
+  title: string;
+  purchase_price?: number;
+  sell_price: number;
+  colors: string[];
+  details: string | null;
+  image_url: string;
+  is_active?: boolean;
+}
+
+export interface CartItem {
+  product: Product;
+  color: string;
+  qty: number;
+}
+
+export interface OrderItem {
+  id: number;
+  order_id: string;
+  product_id: string;
+  title: string;
+  color: string;
+  qty: number;
+  purchase_price?: number;
+  unit_price: number;
+}
+
+export interface Order {
+  id: string;
+  user_id: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  card_number?: string;
+  status: 'جديد' | 'قيد الإجراء' | 'تم التجهيز';
+  review_datetime: string | null;
+  final_total: number;
+  note: string | null;
+  created_at: string;
+  items: OrderItem[];
+}
+
+export interface PaymentRecord {
+  id: string;
+  user_id: string;
+  customer_name?: string | null;
+  card_number?: string;
+  phone?: string | null;
+  amount: number;
+  payment_date: string;
+  method: string;
+  receipt_image_url: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface MissingItemRequest {
+  id: string;
+  user_id: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  card_number?: string;
+  item_name: string;
+  qty: number;
+  specs: string;
+  status: string;
+  provided_product_id: string | null;
+  provided_price: number | null;
+  provided_product_title?: string | null;
+  provided_product_image?: string | null;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  user_id?: string;
+  customer_name?: string | null;
+  phone?: string | null;
+  title: string;
+  message: string;
+  sent_via_whatsapp: boolean;
+  is_read?: boolean;
+  created_at: string;
+}
+
+export interface WalletKpis {
+  totalCapital: number;
+  totalPurchaseSpent: number;
+  totalCollected: number;
+  availableCash: number;
+  totalApprovedSales: number;
+  totalReceivables: number;
+  totalCurrentProfit: number;
+}
+
+export interface UserLedgerRow {
+  user_id: string;
+  card_number: string;
+  full_name: string | null;
+  phone: string | null;
+  is_active: boolean;
+  total_debt: number;
+  total_paid: number;
+  remaining_balance: number;
+  approved_orders_count?: number;
+  payments_count?: number;
+  created_at?: string;
+}
+
+export interface SystemColor {
+  name: string;
+  hex_code: string | null;
+}
+
+export interface SystemSettings {
+  cardLength: number;
+  defaultProfitPercent: number;
+  supervisorWhatsapp: string;
+}

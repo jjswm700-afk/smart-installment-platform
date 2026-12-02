@@ -1,0 +1,72 @@
+services:
+  installment_db:
+    image: postgres:16-alpine
+    container_name: installment_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-smart_installment}
+      POSTGRES_USER: ${POSTGRES_USER:-installment_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ChangeMe_Strong_Pg_Pass_2026!}
+    volumes:
+      - pgdata_installment:/var/lib/postgresql/data
+    networks:
+      - installment_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-installment_user} -d ${POSTGRES_DB:-smart_installment}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  installment_api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: installment_api
+    restart: unless-stopped
+    depends_on:
+      installment_db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_DRIVER: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER:-installment_user}:${POSTGRES_PASSWORD:-ChangeMe_Strong_Pg_Pass_2026!}@installment_db:5432/${POSTGRES_DB:-smart_installment}
+      JWT_SECRET: ${JWT_SECRET:-ChangeMe_Super_Secret_Random_JWT_Key_64_Chars_Minimum_2026}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      UPLOAD_DIR: /app/uploads
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3080}
+      WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-}
+      WHATSAPP_WEBHOOK_TOKEN: ${WHATSAPP_WEBHOOK_TOKEN:-}
+      AUTO_SEED: ${AUTO_SEED:-true}
+    volumes:
+      - uploads_installment:/app/uploads
+    networks:
+      - installment_net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  installment_web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: installment_web
+    restart: unless-stopped
+    depends_on:
+      installment_api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3080}:80"
+    networks:
+      - installment_net
+
+networks:
+  installment_net:
+    driver: bridge
+
+volumes:
+  pgdata_installment:
+  uploads_installment:

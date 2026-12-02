@@ -1,0 +1,139 @@
+-- PostgreSQL Schema for Smart Installment Platform (منصة التقسيط الذكية)
+
+-- 1. جدول إعدادات النظام
+CREATE TABLE IF NOT EXISTS system_settings (
+  id INT PRIMARY KEY DEFAULT 1,
+  card_length INT NOT NULL DEFAULT 12,
+  default_profit_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+  supervisor_whatsapp VARCHAR(30) NOT NULL
+);
+
+-- 2. جدول المستخدمين وحاملي البطاقات
+CREATE TABLE IF NOT EXISTS users (
+  user_id VARCHAR(30) PRIMARY KEY,
+  card_number VARCHAR(30) UNIQUE NOT NULL,
+  full_name VARCHAR(150) NULL,
+  phone VARCHAR(30) NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 3. جدول التصنيفات الرئيسية والفرعية
+CREATE TABLE IF NOT EXISTS categories (
+  id VARCHAR(40) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS subcategories (
+  id VARCHAR(40) PRIMARY KEY,
+  category_id VARCHAR(40) REFERENCES categories(id) ON DELETE CASCADE,
+  name VARCHAR(120) NOT NULL
+);
+
+-- 4. جدول المنتجات والكتالوج
+CREATE TABLE IF NOT EXISTS products (
+  id VARCHAR(40) PRIMARY KEY,
+  category_id VARCHAR(40) REFERENCES categories(id),
+  subcategory_id VARCHAR(40) REFERENCES subcategories(id),
+  title VARCHAR(255) NOT NULL,
+  purchase_price BIGINT NOT NULL,
+  sell_price BIGINT NOT NULL,
+  colors JSONB NOT NULL,
+  details TEXT,
+  image_url TEXT NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 5. جدول طلبات الشراء
+CREATE TABLE IF NOT EXISTS orders (
+  id VARCHAR(40) PRIMARY KEY,
+  user_id VARCHAR(30) REFERENCES users(user_id),
+  status VARCHAR(30) NOT NULL CHECK (status IN ('جديد', 'قيد الإجراء', 'تم التجهيز')),
+  review_datetime VARCHAR(40) NULL,
+  final_total BIGINT NOT NULL,
+  note TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id SERIAL PRIMARY KEY,
+  order_id VARCHAR(40) REFERENCES orders(id) ON DELETE CASCADE,
+  product_id VARCHAR(40) REFERENCES products(id),
+  title VARCHAR(255) NOT NULL,
+  color VARCHAR(60) NOT NULL,
+  qty INT NOT NULL,
+  purchase_price BIGINT NOT NULL,
+  unit_price BIGINT NOT NULL
+);
+
+-- 6. جدول تغذية رأس مال المحفظة الكلية
+CREATE TABLE IF NOT EXISTS wallet_funding (
+  id VARCHAR(40) PRIMARY KEY,
+  amount BIGINT NOT NULL,
+  funding_date DATE NOT NULL,
+  note TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. جدول دفعات الأقساط (مع صورة الوصل الإجبارية)
+CREATE TABLE IF NOT EXISTS payments (
+  id VARCHAR(40) PRIMARY KEY,
+  user_id VARCHAR(30) REFERENCES users(user_id),
+  amount BIGINT NOT NULL,
+  payment_date DATE NOT NULL,
+  method VARCHAR(80) NOT NULL,
+  receipt_image_url TEXT NOT NULL,
+  note TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. جدول طلبات المواد غير الموجودة
+CREATE TABLE IF NOT EXISTS missing_item_requests (
+  id VARCHAR(40) PRIMARY KEY,
+  user_id VARCHAR(30) REFERENCES users(user_id),
+  item_name VARCHAR(255) NOT NULL,
+  qty INT NOT NULL DEFAULT 1,
+  specs TEXT NOT NULL,
+  status VARCHAR(60) NOT NULL DEFAULT 'بانتظار مسؤول المشتريات',
+  provided_product_id VARCHAR(40) NULL,
+  provided_price BIGINT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 9. جدول الإشعارات
+CREATE TABLE IF NOT EXISTS notifications (
+  id VARCHAR(40) PRIMARY KEY,
+  user_id VARCHAR(30) REFERENCES users(user_id),
+  title VARCHAR(255) NOT NULL,
+  message TEXT NOT NULL,
+  sent_via_whatsapp BOOLEAN DEFAULT TRUE,
+  is_read BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 10. جدول حسابات الموظفين والإدارة (RBAC)
+CREATE TABLE IF NOT EXISTS staff_accounts (
+  id VARCHAR(40) PRIMARY KEY,
+  username VARCHAR(80) UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  full_name VARCHAR(150) NOT NULL,
+  role VARCHAR(30) NOT NULL CHECK (role IN ('SUPPLIER', 'ACCOUNTANT', 'PROCUREMENT', 'SUPER_ADMIN')),
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 11. جدول الألوان المعتمدة في النظام
+CREATE TABLE IF NOT EXISTS system_colors (
+  name VARCHAR(60) PRIMARY KEY,
+  hex_code VARCHAR(20) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- فهارس الأداء العالي لتعدد المستخدمين
+CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_missing_requests_user ON missing_item_requests(user_id, created_at DESC);

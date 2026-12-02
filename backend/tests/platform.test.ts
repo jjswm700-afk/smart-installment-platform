@@ -1,0 +1,367 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import * as XLSX from 'xlsx';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { createDbAdapter, type DbAdapter } from '../src/db/client.js';
+import { runMigrations } from '../src/db/migrate.js';
+import { seedDatabase } from '../src/db/seed.js';
+
+function createDummyPngBuffer(): Buffer {
+  // Valid 1x1 PNG header+IHDR+IDAT+IEND
+  return Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+}
+
+describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business Logic', () => {
+  let db: DbAdapter;
+  let app: ReturnType<typeof createApp>;
+  let tmpUploadDir: string;
+
+  let customer1Token = '';
+  let supplierToken = '';
+  let accountantToken = '';
+  let procurementToken = '';
+  let adminToken = '';
+
+  beforeAll(async () => {
+    tmpUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sip-test-uploads-'));
+    db = await createDbAdapter({ driver: 'pglite', pgliteDataDir: 'memory://' });
+    await runMigrations(db);
+    await seedDatabase(db, { uploadDir: tmpUploadDir, includeDemoActivity: true });
+    app = createApp(db, { uploadDir: tmpUploadDir });
+
+    const [supRes, accRes, procRes, admRes, custRes] = await Promise.all([
+      request(app).post('/api/auth/staff-login').send({ username: 'supplier', password: 'Supplier@2026' }),
+      request(app).post('/api/auth/staff-login').send({ username: 'accountant', password: 'Accountant@2026' }),
+      request(app).post('/api/auth/staff-login').send({ username: 'procurement', password: 'Procurement@2026' }),
+      request(app).post('/api/auth/staff-login').send({ username: 'admin', password: 'Admin@2026' }),
+      request(app).post('/api/auth/customer-login').send({ cardNumber: '100000001001' }),
+    ]);
+
+    supplierToken = supRes.body.token;
+    accountantToken = accRes.body.token;
+    procurementToken = procRes.body.token;
+    adminToken = admRes.body.token;
+    customer1Token = custRes.body.token;
+  });
+
+  afterAll(async () => {
+    await db.close();
+    fs.rmSync(tmpUploadDir, { recursive: true, force: true });
+  });
+
+  it('enforces RBAC across all 5 portals and protects receipt images by owner/role', async () => {
+    expect(customer1Token).toBeTruthy();
+    expect(supplierToken).toBeTruthy();
+    expect(accountantToken).toBeTruthy();
+    expect(procurementToken).toBeTruthy();
+    expect(adminToken).toBeTruthy();
+
+    // Customer cannot access staff portals
+    const forbidSupplier = await request(app)
+      .get('/api/supplier/orders')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(forbidSupplier.status).toBe(403);
+
+    const forbidAccountant = await request(app)
+      .get('/api/accountant/dashboard')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(forbidAccountant.status).toBe(403);
+
+    const forbidProcurement = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(forbidProcurement.status).toBe(403);
+
+    const forbidAdmin = await request(app)
+      .get('/api/admin/dashboard')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(forbidAdmin.status).toBe(403);
+
+    // Unauthenticated user cannot view payment receipts
+    const unauthReceipt = await request(app).get('/uploads/receipts/seed-receipt-001.png');
+    expect(unauthReceipt.status).toBe(401);
+
+    // USR-1002 cannot view USR-1001's receipt
+    const cust2Login = await request(app).post('/api/auth/customer-login').send({ cardNumber: '100000001002' });
+    const cust2Forbidden = await request(app)
+      .get('/uploads/receipts/seed-receipt-001.png')
+      .set('Authorization', `Bearer ${cust2Login.body.token}`);
+    expect(cust2Forbidden.status).toBe(403);
+
+    // Owning customer USR-1001 and Accountant CAN view the receipt
+    const cust1Allowed = await request(app)
+      .get('/uploads/receipts/seed-receipt-001.png')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(cust1Allowed.status).toBe(200);
+
+    const accAllowed = await request(app)
+      .get('/uploads/receipts/seed-receipt-001.png')
+      .set('Authorization', `Bearer ${accountantToken}`);
+    expect(accAllowed.status).toBe(200);
+  });
+
+  it('validates card length on customer login and admin card issuance (no name field)', async () => {
+    // Reject invalid card length on login
+    const badLogin = await request(app).post('/api/auth/customer-login').send({ cardNumber: '12345' });
+    expect(badLogin.status).toBe(400);
+
+    // Admin issues a card with cardNumber mandatory and optional phone ONLY (full_name must be null)
+    const issueRes = await request(app)
+      .post('/api/admin/cards')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ cardNumber: '990000009901', phone: '07719998877', fullName: 'ShouldBeIgnored' });
+    expect(issueRes.status).toBe(201);
+    expect(issueRes.body.card.full_name).toBeNull();
+    expect(issueRes.body.card.user_id).toMatch(/^USR-\d+$/);
+
+    // New customer logs in and updates their own fullName and phone
+    const newCustLogin = await request(app)
+      .post('/api/auth/customer-login')
+      .send({ cardNumber: '990000009901' });
+    expect(newCustLogin.status).toBe(200);
+    const newToken = newCustLogin.body.token;
+
+    const profRes = await request(app)
+      .put('/api/customer/profile')
+      .set('Authorization', `Bearer ${newToken}`)
+      .send({ fullName: 'أحمد قاسم البصري', phone: '07719998877' });
+    expect(profRes.status).toBe(200);
+    expect(profRes.body.user.full_name).toBe('أحمد قاسم البصري');
+
+    // Admin deactivates card -> login rejected
+    await request(app)
+      .patch(`/api/admin/cards/${issueRes.body.card.user_id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    const blockedLogin = await request(app)
+      .post('/api/auth/customer-login')
+      .send({ cardNumber: '990000009901' });
+    expect(blockedLogin.status).toBe(403);
+  });
+
+  it('executes full order -> review -> ACID approval -> accountant KPIs -> mandatory receipt payment flow', async () => {
+    // Capture baseline Accountant KPIs
+    const accBefore = await request(app)
+      .get('/api/accountant/dashboard')
+      .set('Authorization', `Bearer ${accountantToken}`);
+    const beforeKpis = accBefore.body.kpis;
+
+    // Customer fetches full catalog (no truncation, >= 200 unique imaged items)
+    const catalogRes = await request(app)
+      .get('/api/customer/catalog')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(catalogRes.status).toBe(200);
+    expect(catalogRes.body.products.length).toBeGreaterThanOrEqual(200);
+    const uniqueImageUrls = new Set(catalogRes.body.products.map((p: { image_url: string }) => p.image_url));
+    expect(uniqueImageUrls.size).toBe(catalogRes.body.products.length);
+
+    const p1 = catalogRes.body.products[0];
+    const p2 = catalogRes.body.products[1] || catalogRes.body.products[0];
+    const expectedNoTaxTotal = p1.sell_price * 2 + p2.sell_price;
+
+    // Customer places multi-item order (no taxes added)
+    const orderRes = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({
+        items: [
+          { productId: p1.id, color: p1.colors[0], qty: 2 },
+          { productId: p2.id, color: p2.colors[0], qty: 1 },
+        ],
+        note: 'اختبار الطلب المتعدد',
+      });
+    expect(orderRes.status).toBe(201);
+    expect(orderRes.body.order.final_total).toBe(expectedNoTaxTotal);
+    const orderId = orderRes.body.order.id;
+
+    // Before approval: Accountant totalPurchaseSpent MUST NOT change
+    const accWhilePending = await request(app)
+      .get('/api/accountant/dashboard')
+      .set('Authorization', `Bearer ${accountantToken}`);
+    expect(accWhilePending.body.kpis.totalPurchaseSpent).toBe(beforeKpis.totalPurchaseSpent);
+
+    // Supplier moves order to قيد الإجراء with review_datetime
+    const reviewRes = await request(app)
+      .patch(`/api/supplier/orders/${orderId}/review`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({ reviewDatetime: '2026-12-10T14:00' });
+    expect(reviewRes.status).toBe(200);
+    expect(reviewRes.body.order.status).toBe('قيد الإجراء');
+
+    // Supplier edits final_total slightly before approval
+    const adjustedTotal = expectedNoTaxTotal + 10000;
+    const totalEditRes = await request(app)
+      .patch(`/api/supplier/orders/${orderId}/total`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({ finalTotal: adjustedTotal });
+    expect(totalEditRes.status).toBe(200);
+    expect(totalEditRes.body.order.final_total).toBe(adjustedTotal);
+
+    // Supplier approves order (تم التجهيز) inside ACID transaction
+    const approveRes = await request(app)
+      .post(`/api/supplier/orders/${orderId}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.order.status).toBe('تم التجهيز');
+
+    // Double approval must fail cleanly with 409 Conflict
+    const doubleApprove = await request(app)
+      .post(`/api/supplier/orders/${orderId}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(doubleApprove.status).toBe(409);
+
+    // Fetch authoritative purchase prices from procurement dashboard to assert exact spent formula
+    const procDash = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    const prodMap = new Map<string, { purchase_price: number }>(
+      procDash.body.products.map((pr: { id: string; purchase_price: number }) => [pr.id, pr]),
+    );
+    const addedPurchaseSpent =
+      Number(prodMap.get(p1.id)?.purchase_price ?? 0) * 2 + Number(prodMap.get(p2.id)?.purchase_price ?? 0);
+
+    // Accountant KPIs MUST now reflect purchase cost, receivables, availableCash, and profit
+    const accAfterApprove = await request(app)
+      .get('/api/accountant/dashboard')
+      .set('Authorization', `Bearer ${accountantToken}`);
+    const afterKpis = accAfterApprove.body.kpis;
+    expect(afterKpis.totalPurchaseSpent).toBe(beforeKpis.totalPurchaseSpent + addedPurchaseSpent);
+    expect(afterKpis.totalReceivables).toBe(beforeKpis.totalReceivables + adjustedTotal);
+    expect(afterKpis.totalCurrentProfit).toBe(
+      beforeKpis.totalCurrentProfit + (adjustedTotal - addedPurchaseSpent),
+    );
+    expect(afterKpis.availableCash).toBe(
+      afterKpis.totalCapital - afterKpis.totalPurchaseSpent + afterKpis.totalCollected,
+    );
+
+    // Accountant payment WITHOUT receipt image MUST be rejected (400)
+    const missingReceiptRes = await request(app)
+      .post('/api/accountant/payments')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .field('userId', 'USR-1001')
+      .field('amount', '200000')
+      .field('paymentDate', '2026-12-02')
+      .field('method', 'الدفع بواسطة كي كارد (Qi Card)');
+    expect(missingReceiptRes.status).toBe(400);
+
+    // Accountant payment WITH receipt image succeeds & updates KPIs + creates customer notification
+    const validPaymentRes = await request(app)
+      .post('/api/accountant/payments')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .field('userId', 'USR-1001')
+      .field('amount', '200000')
+      .field('paymentDate', '2026-12-02')
+      .field('method', 'الدفع بواسطة كي كارد (Qi Card)')
+      .field('note', 'دفعة اختبارية')
+      .attach('receipt', createDummyPngBuffer(), { filename: 'receipt.png', contentType: 'image/png' });
+    expect(validPaymentRes.status).toBe(201);
+    expect(validPaymentRes.body.payment.receipt_image_url).toMatch(/^\/uploads\/receipts\//);
+
+    // Verify customer wallet reflects payment
+    const custWallet = await request(app)
+      .get('/api/customer/wallet')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(custWallet.status).toBe(200);
+    expect(custWallet.body.totalPaid).toBe(350000 + 200000);
+  });
+
+  it('routes missing-item requests directly to procurement (not supplier) and imports Excel templates', async () => {
+    // Customer submits missing item request
+    const missRes = await request(app)
+      .post('/api/customer/missing-requests')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({
+        itemName: 'منقي ماء مركزي للمطبخ',
+        qty: 1,
+        specs: 'لون أبيض 6 مراحل',
+      });
+    expect(missRes.status).toBe(201);
+    const missId = missRes.body.request.id;
+
+    // Procurement sees and fulfills missing item request
+    const procDash = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    const found = procDash.body.missingRequests.find((m: { id: string }) => m.id === missId);
+    expect(found).toBeTruthy();
+
+    const fulfillRes = await request(app)
+      .post(`/api/procurement/missing-requests/${missId}/fulfill`)
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', 'CAT-HOME')
+      .field('subcategoryId', 'SUB-COOKWARE')
+      .field('title', 'منقي ماء مركزي للمطبخ 6 مراحل')
+      .field('purchasePrice', '120000')
+      .field('sellPrice', '140000')
+      .field('colors', JSON.stringify(['أبيض']))
+      .field('details', 'لون أبيض 6 مراحل أصلي');
+    expect(fulfillRes.status).toBe(201);
+
+    // Procurement downloads & imports Excel catalog
+    const tplRes = await request(app)
+      .get('/api/procurement/excel-template')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(tplRes.status).toBe(200);
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['التصنيف الأول', 'التصنيف الثاني', 'اسم المادة', 'سعر الشراء', 'سعر البيع', 'الألوان المتوفرة', 'التفاصيل'],
+      ['الأجهزة الكهربائية', 'أجهزة تكييف', 'مبردة هواء اختبارية 90 لتر', 200000, 225000, 'أبيض، رمادي', 'مناسبة للصيف'],
+    ]);
+    XLSX.utils.book_append_sheet(wb, ws, 'الكتالوج');
+    const xlsxBuf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+
+    const impRes = await request(app)
+      .post('/api/procurement/import-excel')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .attach('file', xlsxBuf, {
+        filename: 'items.xlsx',
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    expect(impRes.status).toBe(201);
+    expect(impRes.body.importedCount).toBe(1);
+
+    // Admin imports Excel card numbers
+    const cardWb = XLSX.utils.book_new();
+    const cardWs = XLSX.utils.aoa_to_sheet([
+      ['رقم البطاقة', 'رقم الهاتف اختياري'],
+      ['880000008801', '07708889900'],
+      ['123', '0770'], // invalid length, should be skipped
+    ]);
+    XLSX.utils.book_append_sheet(cardWb, cardWs, 'البطاقات');
+    const cardBuf = XLSX.write(cardWb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+
+    const cardImpRes = await request(app)
+      .post('/api/admin/cards/import-excel')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', cardBuf, {
+        filename: 'cards.xlsx',
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    expect(cardImpRes.status).toBe(201);
+    expect(cardImpRes.body.importedCount).toBe(1);
+    expect(cardImpRes.body.skippedCount).toBe(1);
+
+    // Procurement updates default profit margin and applies to all products
+    const marginRes = await request(app)
+      .put('/api/procurement/profit-margin')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ defaultProfitPercent: 15, applyToAll: true });
+    expect(marginRes.status).toBe(200);
+    expect(marginRes.body.updatedProductsCount).toBeGreaterThanOrEqual(200);
+
+    // Accountant funds capital and verifies KPI update
+    const fundRes = await request(app)
+      .post('/api/accountant/funding')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({ amount: 5000000, fundingDate: '2026-12-02', note: 'تعزيز إضافي' });
+    expect(fundRes.status).toBe(201);
+    expect(fundRes.body.kpis.totalCapital).toBe(105000000);
+  });
+});
