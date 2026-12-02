@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gold Rounded Shield -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,22 L78,31 L78,53 C78,69 67.5,81.5 54,86 C40.5,81.5 30,69 30,53 L30,31 Z" />
+    <!-- Navy Inner Card Mark -->
+    <path
+        android:fillColor="#0A1929"
+        android:pathData="M40,44 L68,44 L68,62 L40,62 Z" />
+    <!-- Gold Stripe -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M40,49 L68,49 L68,53 L40,53 Z" />
+</vector>

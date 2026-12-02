@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SmartInstallment" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/navy_950</item>
+        <item name="colorPrimaryDark">@color/navy_950</item>
+        <item name="colorAccent">@color/gold_500</item>
+        <item name="android:statusBarColor">@color/navy_950</item>
+        <item name="android:navigationBarColor">@color/navy_950</item>
+    </style>
+</resources>

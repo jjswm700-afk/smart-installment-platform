@@ -11,3 +11,12 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+android-app/.gradle/
+android-app/local.properties
+android-app/**/build/
+android-app/*.keystore
+android-app/**/*.jks
+android-app/app/release/
+releases/*-debug.apk
+
+

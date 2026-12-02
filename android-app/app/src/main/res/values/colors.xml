@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy_950">#0A1929</color>
+    <color name="navy_900">#102A43</color>
+    <color name="navy_800">#1E3A5F</color>
+    <color name="gold_400">#FBBF24</color>
+    <color name="gold_500">#F59E0B</color>
+    <color name="emerald_600">#059669</color>
+    <color name="rose_600">#E11D48</color>
+    <color name="slate_50">#F8FAFC</color>
+    <color name="slate_200">#E2E8F0</color>
+    <color name="slate_600">#475569</color>
+    <color name="white">#FFFFFF</color>
+</resources>
