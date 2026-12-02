@@ -164,11 +164,22 @@
                         android:orientation="horizontal">
 
                         <Button
+                            android:id="@+id/btnPresetCloud"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:text="السحابي"
+                            android:textColor="@color/navy_950"
+                            android:textSize="11sp" />
+
+                        <Button
                             android:id="@+id/btnPresetDocker"
                             style="@style/Widget.Material3.Button.OutlinedButton"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:text="دوكر 3080"
                             android:textColor="@color/navy_950"

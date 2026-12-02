@@ -110,6 +110,9 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnRefresh).setOnClickListener { webView.reload() }
         findViewById<Button>(R.id.btnServerSettings).setOnClickListener { showServerSetup(allowClose = true) }
+        findViewById<Button>(R.id.btnPresetCloud).setOnClickListener {
+            etServerUrl.setText("https://smart-installment-app-production.up.railway.app")
+        }
         findViewById<Button>(R.id.btnPresetDocker).setOnClickListener { etServerUrl.setText("http://10.0.2.2:3080") }
         findViewById<Button>(R.id.btnPresetDev).setOnClickListener { etServerUrl.setText("http://10.0.2.2:5173") }
         btnCloseSetup.setOnClickListener { serverSetupOverlay.visibility = View.GONE }
@@ -134,14 +137,11 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        val defaultCloudUrl = "https://smart-installment-app-production.up.railway.app"
         val savedUrl = prefs.getString("server_url", null)
-        if (savedUrl.isNullOrBlank()) {
-            etServerUrl.setText("http://10.0.2.2:3080")
-            showServerSetup(allowClose = false)
-        } else {
-            etServerUrl.setText(savedUrl)
-            loadPlatformUrl(savedUrl)
-        }
+        val initialUrl = if (savedUrl.isNullOrBlank()) defaultCloudUrl else savedUrl
+        etServerUrl.setText(initialUrl)
+        loadPlatformUrl(initialUrl)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
