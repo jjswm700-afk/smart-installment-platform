@@ -81,8 +81,15 @@ export async function createDbAdapter(options?: {
   const driver = options?.driver ?? env.dbDriver;
 
   if (driver === 'postgres') {
+    const connectionString = options?.databaseUrl ?? env.databaseUrl;
+    const needsSsl =
+      process.env.PG_SSL === 'true' ||
+      connectionString.includes('sslmode=require') ||
+      connectionString.includes('ssl=true');
+
     const pool = new pg.Pool({
-      connectionString: options?.databaseUrl ?? env.databaseUrl,
+      connectionString,
+      ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
       max: 30,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 10000,

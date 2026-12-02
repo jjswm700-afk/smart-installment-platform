@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -36,6 +38,18 @@ export function createApp(db: DbAdapter, options?: CreateAppOptions): express.Ex
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+          connectSrc: ["'self'", 'https:', 'http:', 'blob:'],
+          mediaSrc: ["'self'", 'blob:', 'mediastream:'],
+          upgradeInsecureRequests: null,
+        },
+      },
     }),
   );
   app.use(
@@ -74,6 +88,19 @@ export function createApp(db: DbAdapter, options?: CreateAppOptions): express.Ex
   const uploadsRouter = createUploadsRouter(db, uploadDir, seedAssetsDir);
   app.use('/uploads', uploadsRouter);
   app.use('/api/uploads', uploadsRouter);
+
+  if (env.serveStaticDir && fs.existsSync(env.serveStaticDir)) {
+    const staticRoot = path.resolve(env.serveStaticDir);
+    app.use('/assets', express.static(path.join(staticRoot, 'assets'), { maxAge: '30d', immutable: true }));
+    app.use(express.static(staticRoot));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(staticRoot, 'index.html'));
+    });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'المسار المطلوب غير موجود' });

@@ -17,6 +17,7 @@ export const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   uploadDir: process.env.UPLOAD_DIR || path.join(backendRoot, 'uploads'),
   seedAssetsDir: process.env.SEED_ASSETS_DIR || path.join(backendRoot, 'seed-assets'),
+  serveStaticDir: process.env.SERVE_STATIC_DIR || '',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB || 10),
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:3080',
   whatsappWebhookUrl: process.env.WHATSAPP_WEBHOOK_URL || '',
