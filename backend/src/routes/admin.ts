@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import * as XLSX from 'xlsx';
@@ -310,12 +311,88 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
     }
   });
 
+  const STAFF_ROLES = ['SUPPLIER', 'ACCOUNTANT', 'PROCUREMENT', 'SUPER_ADMIN'] as const;
+
+  const staffUsernameSchema = z
+    .string()
+    .trim()
+    .min(3, 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل')
+    .max(80, 'اسم المستخدم طويل جداً')
+    .regex(/^[a-zA-Z0-9._-]+$/, 'اسم المستخدم يقبل أحرفاً إنجليزية وأرقاماً و(._-) بدون مسافات');
+
+  const staffFullNameSchema = z
+    .string()
+    .trim()
+    .min(2, 'الاسم الكامل يجب أن يكون حرفين على الأقل')
+    .max(150, 'الاسم الكامل طويل جداً');
+
+  const staffPasswordSchema = z
+    .string()
+    .min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل')
+    .max(100, 'كلمة المرور طويلة جداً');
+
+  router.post('/staff', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({
+          username: staffUsernameSchema,
+          fullName: staffFullNameSchema,
+          role: z.enum(STAFF_ROLES, { message: 'يرجى اختيار دور وظيفي صحيح' }),
+          password: staffPasswordSchema,
+          isActive: z.boolean().optional().default(true),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات الموظف غير صالحة' });
+        return;
+      }
+
+      const { username, fullName, role, password, isActive } = parsed.data;
+
+      const existing = await db.query<{ id: string }>(
+        'SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1)',
+        [username],
+      );
+      if (existing.rows.length > 0) {
+        res.status(409).json({ error: 'اسم المستخدم مستخدم مسبقاً' });
+        return;
+      }
+
+      const id = `STF-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+      const passwordHash = await bcrypt.hash(password, 10);
+
+      await db.query(
+        `INSERT INTO staff_accounts (id, username, password_hash, full_name, role, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, username, passwordHash, fullName, role, isActive],
+      );
+
+      const created = await db.query(
+        'SELECT id, username, full_name, role, is_active, created_at FROM staff_accounts WHERE id = $1',
+        [id],
+      );
+      res.status(201).json({ staff: created.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.patch('/staff/:id', async (req, res, next) => {
     try {
       const parsed = z
         .object({
+          username: staffUsernameSchema.optional(),
+          fullName: staffFullNameSchema.optional(),
+          role: z.enum(STAFF_ROLES, { message: 'يرجى اختيار دور وظيفي صحيح' }).optional(),
           isActive: z.boolean().optional(),
-          newPassword: z.string().min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل').optional(),
+          newPassword: z.preprocess(
+            (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+            staffPasswordSchema.optional(),
+          ),
+        })
+        .refine((data) => Object.values(data).some((v) => v !== undefined), {
+          message: 'يرجى تحديد حقل واحد على الأقل للتحديث',
         })
         .safeParse(req.body);
 
@@ -324,26 +401,94 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
         return;
       }
 
-      if (parsed.data.isActive !== undefined) {
-        await db.query('UPDATE staff_accounts SET is_active = $1 WHERE id = $2', [
-          parsed.data.isActive,
-          req.params.id,
-        ]);
-      }
-      if (parsed.data.newPassword) {
-        const hash = await bcrypt.hash(parsed.data.newPassword, 10);
-        await db.query('UPDATE staff_accounts SET password_hash = $1 WHERE id = $2', [hash, req.params.id]);
-      }
+      const targetId = req.params.id;
+      const currentRes = await db.query<{
+        id: string;
+        username: string;
+        full_name: string;
+        role: (typeof STAFF_ROLES)[number];
+        is_active: boolean;
+      }>('SELECT id, username, full_name, role, is_active FROM staff_accounts WHERE id = $1', [targetId]);
 
-      const row = await db.query(
-        'SELECT id, username, full_name, role, is_active, created_at FROM staff_accounts WHERE id = $1',
-        [req.params.id],
-      );
-      if (row.rows.length === 0) {
+      const currentStaff = currentRes.rows[0];
+      if (!currentStaff) {
         res.status(404).json({ error: 'الحساب الإداري غير موجود' });
         return;
       }
-      res.json({ staff: row.rows[0] });
+
+      const { username, fullName, role, isActive, newPassword } = parsed.data;
+      const isSelf = req.auth?.staffId === targetId || req.auth?.sub === targetId;
+
+      if (isSelf && isActive === false) {
+        res.status(400).json({ error: 'لا يمكنك تعطيل حسابك الحالي أثناء تسجيل الدخول' });
+        return;
+      }
+      if (isSelf && role && role !== 'SUPER_ADMIN') {
+        res.status(400).json({ error: 'لا يمكنك تغيير صلاحية حسابك الحالي من مشرف نظام' });
+        return;
+      }
+
+      const removingSuperAdmin =
+        currentStaff.role === 'SUPER_ADMIN' &&
+        currentStaff.is_active &&
+        (isActive === false || (role !== undefined && role !== 'SUPER_ADMIN'));
+      if (removingSuperAdmin) {
+        const activeAdminsRes = await db.query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt FROM staff_accounts WHERE role = 'SUPER_ADMIN' AND is_active = TRUE`,
+        );
+        if (Number(activeAdminsRes.rows[0]?.cnt ?? 0) <= 1) {
+          res.status(400).json({ error: 'يجب الإبقاء على حساب مشرف نظام فعال واحد على الأقل' });
+          return;
+        }
+      }
+
+      if (username !== undefined) {
+        const dup = await db.query<{ id: string }>(
+          'SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1) AND id <> $2',
+          [username, targetId],
+        );
+        if (dup.rows.length > 0) {
+          res.status(409).json({ error: 'اسم المستخدم مستخدم مسبقاً لحساب آخر' });
+          return;
+        }
+      }
+
+      const setClauses: string[] = [];
+      const values: unknown[] = [];
+
+      if (username !== undefined) {
+        values.push(username);
+        setClauses.push(`username = $${values.length}`);
+      }
+      if (fullName !== undefined) {
+        values.push(fullName);
+        setClauses.push(`full_name = $${values.length}`);
+      }
+      if (role !== undefined) {
+        values.push(role);
+        setClauses.push(`role = $${values.length}`);
+      }
+      if (isActive !== undefined) {
+        values.push(isActive);
+        setClauses.push(`is_active = $${values.length}`);
+      }
+      if (newPassword !== undefined) {
+        const hash = await bcrypt.hash(newPassword, 10);
+        values.push(hash);
+        setClauses.push(`password_hash = $${values.length}`);
+      }
+
+      values.push(targetId);
+      await db.query(
+        `UPDATE staff_accounts SET ${setClauses.join(', ')} WHERE id = $${values.length}`,
+        values,
+      );
+
+      const updated = await db.query(
+        'SELECT id, username, full_name, role, is_active, created_at FROM staff_accounts WHERE id = $1',
+        [targetId],
+      );
+      res.json({ staff: updated.rows[0] });
     } catch (err) {
       next(err);
     }
