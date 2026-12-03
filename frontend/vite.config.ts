@@ -1,15 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-function editionHtmlPlugin(isStaff: boolean): Plugin {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function renameStaffHtmlPlugin(isStaff: boolean): Plugin {
   return {
-    name: 'edition-html-transform',
-    transformIndexHtml(html) {
-      if (!isStaff) return html;
-      return html
-        .replace('<title>المنصة الإلكترونية</title>', '<title>المنصة الإلكترونية - إدارة</title>')
-        .replace(/href="(\/staff)?\/manifest\.webmanifest"/, 'href="/staff/staff-manifest.webmanifest"')
-        .replace('/src/entries/user.tsx', '/src/entries/staff.tsx');
+    name: 'rename-staff-html',
+    closeBundle() {
+      if (!isStaff) return;
+      const outDir = path.resolve(__dirname, 'dist/staff');
+      const srcHtml = path.join(outDir, 'staff.html');
+      const destHtml = path.join(outDir, 'index.html');
+      if (fs.existsSync(srcHtml)) {
+        fs.renameSync(srcHtml, destHtml);
+      }
     },
   };
 }
@@ -17,7 +24,7 @@ function editionHtmlPlugin(isStaff: boolean): Plugin {
 export default defineConfig(({ mode }) => {
   const isStaff = mode === 'staff';
   return {
-    plugins: [react(), editionHtmlPlugin(isStaff)],
+    plugins: [react(), renameStaffHtmlPlugin(isStaff)],
     base: isStaff ? '/staff/' : '/',
     define: {
       __APP_EDITION__: JSON.stringify(isStaff ? 'staff' : 'user'),
@@ -25,6 +32,9 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: isStaff ? 'dist/staff' : 'dist/user',
       emptyOutDir: true,
+      rollupOptions: {
+        input: isStaff ? path.resolve(__dirname, 'staff.html') : path.resolve(__dirname, 'index.html'),
+      },
     },
     server: {
       port: 5173,
