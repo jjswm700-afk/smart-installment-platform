@@ -227,7 +227,10 @@ export async function getUserInstallmentSummary(
     db.query<{ total_debt: number; latest_order_date: string | null }>(
       `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt,
               MAX(created_at)::text AS latest_order_date
-       FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
+       FROM orders
+       WHERE user_id = $1
+         AND status = 'تم التجهيز'
+         AND COALESCE(procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'`,
       [userId],
     ),
     db.query<{ total_paid: number }>(
@@ -270,9 +273,8 @@ export async function getUserInstallmentSummary(
 }
 
 /**
- * Called in an ACID transaction whenever a customer's new cart/order is approved ('تم التجهيز').
- * Combines prior remaining balance + new order total and reschedules evenly across 10 months (10% monthly)
- * starting from the approval date.
+ * Called in an ACID transaction whenever a customer's new cart/order is approved ('تم التجهيز'),
+ * or when remaining debt must be rebalanced after procurement non-fulfillment.
  */
 export async function rescheduleInstallmentsOnOrderApprove(
   tx: DbClient,
@@ -282,7 +284,10 @@ export async function rescheduleInstallmentsOnOrderApprove(
   const [debtRes, paidRes, existingPlanRes, maxPaySeqRes] = await Promise.all([
     tx.query<{ total_debt: number }>(
       `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt
-       FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
+       FROM orders
+       WHERE user_id = $1
+         AND status = 'تم التجهيز'
+         AND COALESCE(procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'`,
       [userId],
     ),
     tx.query<{ total_paid: number }>(

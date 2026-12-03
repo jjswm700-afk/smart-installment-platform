@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import * as XLSX from 'xlsx';
@@ -6,6 +8,8 @@ import { z } from 'zod';
 import type { DbAdapter, DbClient } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createUploaders } from '../middleware/upload.js';
+import { queryAuditLogs, recordAuditLog } from '../services/auditLog.js';
+import { formatIqd } from '../services/walletMath.js';
 import { env } from '../config/env.js';
 
 const STAFF_ROLES = ['SUPPLIER', 'ACCOUNTANT', 'PROCUREMENT', 'SUPER_ADMIN'] as const;
@@ -52,7 +56,7 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
 
   router.get('/dashboard', async (_req, res, next) => {
     try {
-      const [settingsRes, cardsRes, staffRes] = await Promise.all([
+      const [settingsRes, cardsRes, staffRes, auditLogs] = await Promise.all([
         db.query<{ id: number; card_length: number; default_profit_percent: number; supervisor_whatsapp: string }>(
           'SELECT id, card_length, default_profit_percent, supervisor_whatsapp FROM system_settings WHERE id = 1',
         ),
@@ -67,7 +71,7 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
           total_paid: number;
         }>(
           `SELECT u.user_id, u.card_number, u.full_name, u.phone, u.is_active, u.created_at,
-                  COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز'), 0)::bigint AS total_debt,
+                  COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز' AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'), 0)::bigint AS total_debt,
                   COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)::bigint AS total_paid
            FROM users u
            ORDER BY u.created_at DESC, u.user_id DESC`,
@@ -76,6 +80,7 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
           `SELECT id, username, full_name, role, is_active, created_at
            FROM staff_accounts ORDER BY id ASC`,
         ),
+        queryAuditLogs(db, {}),
       ]);
 
       const settings = settingsRes.rows[0] ?? {
@@ -98,6 +103,7 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
           remaining_balance: Number(c.total_debt) - Number(c.total_paid),
         })),
         staffAccounts: staffRes.rows,
+        auditLogs,
       });
     } catch (err) {
       next(err);
@@ -152,6 +158,17 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
            RETURNING user_id, card_number, full_name, phone, is_active, created_at`,
           [nextUserId, cardNumber, phone],
         );
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CARD_CREATED',
+          actionLabel: 'إنشاء بطاقة مشتري جديدة',
+          entityType: 'user',
+          entityId: nextUserId,
+          targetUserId: nextUserId,
+          details: `رقم البطاقة ${cardNumber}${phone ? ` — الهاتف ${phone}` : ''}`,
+        });
+
         return ins.rows[0];
       });
 
@@ -263,6 +280,16 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
           importedCount++;
         }
 
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CARDS_IMPORTED',
+          actionLabel: 'استيراد بطاقات المشترين من Excel',
+          entityType: 'user',
+          entityId: null,
+          amount: null,
+          details: `تم استيراد ${importedCount} بطاقة وتخطي ${skippedCount}`,
+        });
+
         return { importedCount, skippedCount, errors };
       });
 
@@ -289,7 +316,87 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
         res.status(404).json({ error: 'البطاقة غير موجودة' });
         return;
       }
+
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'CARD_STATUS_CHANGED',
+        actionLabel: parsed.data.isActive ? 'تفعيل بطاقة مشتري' : 'إيقاف بطاقة مشتري',
+        entityType: 'USER',
+        entityId: req.params.userId,
+        targetUserId: req.params.userId,
+        details: `${parsed.data.isActive ? 'تفعيل' : 'إيقاف'} حساب المشتري ${req.params.userId} (${upd.rows[0].card_number})`,
+      });
+
       res.json({ card: upd.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/cards/:userId', async (req, res, next) => {
+    try {
+      const userId = req.params.userId;
+      const receiptDir = path.join(uploadDir, 'receipts');
+
+      const deletedSummary = await db.withTransaction(async (tx) => {
+        const userRes = await tx.query<{
+          user_id: string;
+          card_number: string;
+          full_name: string | null;
+          phone: string | null;
+        }>('SELECT user_id, card_number, full_name, phone FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
+
+        const targetUser = userRes.rows[0];
+        if (!targetUser) {
+          throw Object.assign(new Error('المشتري غير موجود'), { status: 404 });
+        }
+
+        const payFilesRes = await tx.query<{ receipt_image_url: string }>(
+          'SELECT receipt_image_url FROM payments WHERE user_id = $1',
+          [userId],
+        );
+
+        const ordDel = await tx.query('SELECT COUNT(*)::int AS cnt FROM orders WHERE user_id = $1', [userId]);
+        const payDel = payFilesRes.rows.length;
+
+        await tx.query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id = $1)', [userId]);
+        await tx.query('DELETE FROM orders WHERE user_id = $1', [userId]);
+        await tx.query('DELETE FROM payments WHERE user_id = $1', [userId]);
+        await tx.query('DELETE FROM missing_item_requests WHERE user_id = $1', [userId]);
+        await tx.query('DELETE FROM notifications WHERE user_id = $1', [userId]);
+        await tx.query('DELETE FROM installment_plans WHERE user_id = $1', [userId]);
+        await tx.query('DELETE FROM users WHERE user_id = $1', [userId]);
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CUSTOMER_DELETED_PERMANENTLY',
+          actionLabel: 'حذف مشتري نهائياً من النظام',
+          entityType: 'USER',
+          entityId: userId,
+          targetUserId: userId,
+          details: `حذف المشتري ${targetUser.full_name || 'بدون اسم'} (معرّف ${userId} / بطاقة ${targetUser.card_number}) مع ${Number(ordDel.rows[0]?.cnt ?? 0)} طلب و ${payDel} دفعة نهائياً`,
+        });
+
+        return {
+          deletedUser: targetUser,
+          receiptUrls: payFilesRes.rows.map((r) => r.receipt_image_url),
+        };
+      });
+
+      for (const relUrl of deletedSummary.receiptUrls) {
+        if (relUrl.startsWith('/uploads/receipts/') && !relUrl.includes('seed-')) {
+          const filePath = path.join(receiptDir, path.basename(relUrl));
+          if (fs.existsSync(filePath)) {
+            try {
+              fs.unlinkSync(filePath);
+            } catch {
+              // Ignore non-fatal file cleanup errors
+            }
+          }
+        }
+      }
+
+      res.json({ ok: true, deletedUser: deletedSummary.deletedUser });
     } catch (err) {
       next(err);
     }
@@ -322,6 +429,15 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
       );
 
       const s = upd.rows[0];
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'SETTINGS_UPDATED',
+        actionLabel: 'تحديث إعدادات النظام العامة',
+        entityType: 'SETTINGS',
+        entityId: 'system_settings',
+        details: `طول البطاقة: ${parsed.data.cardLength} أرقام، واتساب المشرف: ${parsed.data.supervisorWhatsapp}`,
+      });
+
       res.json({
         settings: {
           cardLength: Number(s.card_length),
@@ -366,6 +482,15 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
          RETURNING ${STAFF_SELECT_COLUMNS}`,
         [id, parsed.data.username, hash, parsed.data.fullName, parsed.data.role, isActive],
       );
+
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'STAFF_CREATED',
+        actionLabel: 'إضافة موظف جديد للنظام',
+        entityType: 'STAFF',
+        entityId: id,
+        details: `إضافة ${parsed.data.fullName} (${parsed.data.username}) بصلاحية ${parsed.data.role}`,
+      });
 
       res.status(201).json({ staff: inserted.rows[0] });
     } catch (err) {
@@ -441,7 +566,109 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
         values,
       );
 
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'STAFF_UPDATED',
+        actionLabel: 'تعديل بيانات أو حالة موظف',
+        entityType: 'STAFF',
+        entityId: existing.id,
+        details: `تحديث الموظف ${nextFullName} (${nextUsername} — ${nextRole} — ${nextIsActive ? 'مفعل' : 'معطل'})`,
+      });
+
       res.json({ staff: updated.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/audit-logs', async (req, res, next) => {
+    try {
+      const logs = await queryAuditLogs(db, {
+        role: typeof req.query.role === 'string' && req.query.role ? req.query.role : undefined,
+        username: typeof req.query.username === 'string' && req.query.username ? req.query.username : undefined,
+        from: typeof req.query.from === 'string' ? req.query.from : undefined,
+        to: typeof req.query.to === 'string' ? req.query.to : undefined,
+        actionType: typeof req.query.actionType === 'string' ? req.query.actionType : undefined,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+        limit: 1500,
+      });
+      res.json({ logs });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/staff-performance', async (req, res, next) => {
+    try {
+      const staffId = typeof req.query.staffId === 'string' ? req.query.staffId.trim() : '';
+      const from = typeof req.query.from === 'string' ? req.query.from.trim() : '';
+      const to = typeof req.query.to === 'string' ? req.query.to.trim() : '';
+
+      if (!staffId) {
+        res.status(400).json({ error: 'يرجى اختيار الموظف المطلوب استخراج تقرير أدائه' });
+        return;
+      }
+
+      const staffRes = await db.query<{
+        id: string;
+        username: string;
+        full_name: string;
+        role: StaffRole;
+        is_active: boolean;
+        created_at: string;
+      }>(`SELECT ${STAFF_SELECT_COLUMNS} FROM staff_accounts WHERE id = $1`, [staffId]);
+
+      const staff = staffRes.rows[0];
+      if (!staff) {
+        res.status(404).json({ error: 'الموظف غير موجود' });
+        return;
+      }
+
+      const logs = await queryAuditLogs(db, {
+        staffId: staff.id,
+        from: from || undefined,
+        to: to || undefined,
+        limit: 1500,
+      });
+
+      const actionBreakdownMap = new Map<string, { actionLabel: string; count: number; totalAmount: number }>();
+      let totalHandledAmount = 0;
+
+      for (const l of logs) {
+        if (l.amount && Number.isFinite(l.amount)) {
+          totalHandledAmount += Number(l.amount);
+        }
+        const cur = actionBreakdownMap.get(l.action_label) || {
+          actionLabel: l.action_label,
+          count: 0,
+          totalAmount: 0,
+        };
+        cur.count += 1;
+        cur.totalAmount += Number(l.amount ?? 0);
+        actionBreakdownMap.set(l.action_label, cur);
+      }
+
+      const totalActions = logs.length;
+      const rating =
+        totalActions >= 15
+          ? 'ممتاز (إنجاز عالٍ جداً)'
+          : totalActions >= 6
+            ? 'جيد جداً (أداء منتظم ومتميز)'
+            : totalActions >= 1
+              ? 'جيد (مهام مسجلة ضمن الفترة)'
+              : 'لا توجد حركات مسجلة ضمن الفترة المحددة';
+
+      res.json({
+        staff,
+        period: { from: from || null, to: to || null },
+        summary: {
+          totalActions,
+          totalHandledAmount,
+          rating,
+          breakdown: Array.from(actionBreakdownMap.values()).sort((a, b) => b.count - a.count),
+        },
+        logs,
+      });
     } catch (err) {
       next(err);
     }

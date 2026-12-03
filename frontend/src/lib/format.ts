@@ -10,14 +10,26 @@ export function formatNumberEn(value: number | string | null | undefined): strin
   return Math.round(num).toLocaleString('en-US');
 }
 
-export function formatDateEn(dateInput: string | null | undefined): string {
+export function formatDateEn(dateInput: Date | string | null | undefined): string {
   if (!dateInput) return '—';
-  const d = new Date(dateInput);
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
   if (Number.isNaN(d.getTime())) return String(dateInput);
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+export function formatDateTimeEn(dateInput: Date | string | null | undefined): string {
+  if (!dateInput) return '—';
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return String(dateInput);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 }
 
 export function formatReviewDateTime(dt: string | null | undefined): string {

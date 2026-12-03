@@ -18,9 +18,21 @@ import {
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ImagePickerControl } from '../components/common/ImagePickerControl';
+import { ReportExportControls } from '../components/common/ReportExportControls';
+import { PrintableReportSheet, type PrintReportPayload } from '../components/common/PrintableReportSheet';
 import { apiRequest, downloadAuthenticatedFile } from '../lib/api';
-import { formatIqd, formatNumberEn } from '../lib/format';
-import type { Category, MissingItemRequest, Principal, Product, Subcategory, SystemColor } from '../types';
+import { exportToExcelXlsx } from '../lib/exportReports';
+import { formatDateEn, formatDateTimeEn, formatIqd, formatNumberEn } from '../lib/format';
+import type {
+  AuditLogItem,
+  Category,
+  MissingItemRequest,
+  Order,
+  Principal,
+  Product,
+  Subcategory,
+  SystemColor,
+} from '../types';
 
 interface ProcurementPortalProps {
   principal: Principal;
@@ -28,6 +40,8 @@ interface ProcurementPortalProps {
 }
 
 export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal, onLogout }) => {
+  const [activeTab, setActiveTab] = useState<'main' | 'reports'>('main');
+  const [refreshing, setRefreshing] = useState(false);
   const [defaultProfitPercent, setDefaultProfitPercent] = useState<number>(10);
   const [marginInput, setMarginInput] = useState<string>('10');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -35,6 +49,22 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
   const [systemColors, setSystemColors] = useState<SystemColor[]>([]);
   const [missingRequests, setMissingRequests] = useState<MissingItemRequest[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [approvedOrders, setApprovedOrders] = useState<Order[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+
+  // Approved baskets procurement fulfillment UI state (Req #9)
+  const [basketStatusFilter, setBasketStatusFilter] = useState<string>('');
+  const [busyBasketId, setBusyBasketId] = useState<string | null>(null);
+  const [rejectBasketOrder, setRejectBasketOrder] = useState<Order | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Reports & Audit export state (Req #10)
+  const [reportDataset, setReportDataset] = useState<'audit' | 'baskets' | 'catalog'>('audit');
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportDateFrom, setReportDateFrom] = useState('');
+  const [reportDateTo, setReportDateTo] = useState('');
+  const [reportActionFilter, setReportActionFilter] = useState('');
+  const [printReport, setPrintReport] = useState<PrintReportPayload | null>(null);
 
   // Missing request fulfillment per-card state
   const [fulfillDrafts, setFulfillDrafts] = useState<
@@ -84,7 +114,8 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
     setTimeout(() => setToast(null), 5000);
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(isManualRefresh = false) {
+    if (isManualRefresh) setRefreshing(true);
     try {
       const data = await apiRequest<{
         defaultProfitPercent: number;
@@ -93,6 +124,8 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         systemColors: SystemColor[];
         missingRequests: MissingItemRequest[];
         products: Product[];
+        approvedOrders: Order[];
+        auditLogs: AuditLogItem[];
       }>('/api/procurement/dashboard');
 
       setDefaultProfitPercent(data.defaultProfitPercent);
@@ -102,6 +135,8 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
       setSystemColors(data.systemColors);
       setMissingRequests(data.missingRequests);
       setProducts(data.products);
+      setApprovedOrders(data.approvedOrders || []);
+      setAuditLogs(data.auditLogs || []);
 
       if (!catId && data.categories.length > 0) {
         const firstCat = data.categories[0].id;
@@ -128,8 +163,13 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         }
         return next;
       });
+      if (isManualRefresh) {
+        showToast('ok', 'تم تحديث بيانات بوابة المشتريات بنجاح');
+      }
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'تعذر تحميل لوحة المشتريات');
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
     }
   }
 
@@ -387,21 +427,247 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
     }
   }
 
+  async function handleUpdateBasketProcurementStatus(
+    orderId: string,
+    procurementStatus: 'تم التجهيز والاستلام' | 'لم يتم التجهيز',
+    reason?: string,
+  ) {
+    setBusyBasketId(orderId);
+    try {
+      await apiRequest(`/api/procurement/orders/${orderId}/procurement-status`, {
+        method: 'POST',
+        body: JSON.stringify({ procurementStatus, reason: reason?.trim() || undefined }),
+      });
+      await loadDashboard();
+      showToast(
+        'ok',
+        procurementStatus === 'تم التجهيز والاستلام'
+          ? `تم تثبيت حالة السلة ${orderId} إلى (تم التجهيز والاستلام)`
+          : `تم تسجيل تعذر تجهيز السلة ${orderId} واستبعادها من الذمم بنجاح`,
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'تعذر تحديث حالة السلة');
+    } finally {
+      setBusyBasketId(null);
+    }
+  }
+
+  async function handleSubmitRejectBasket(e: React.FormEvent) {
+    e.preventDefault();
+    if (!rejectBasketOrder) return;
+    if (rejectReason.trim().length < 3) {
+      showToast('err', 'يرجى إدخال سبب عدم التجهيز (3 أحرف على الأقل)');
+      return;
+    }
+    const targetId = rejectBasketOrder.id;
+    await handleUpdateBasketProcurementStatus(targetId, 'لم يتم التجهيز', rejectReason.trim());
+    setRejectBasketOrder(null);
+    setRejectReason('');
+  }
+
+  const filteredBaskets = useMemo(() => {
+    if (!basketStatusFilter) return approvedOrders;
+    return approvedOrders.filter((o) => (o.procurement_status || 'بانتظار التوفير') === basketStatusFilter);
+  }, [approvedOrders, basketStatusFilter]);
+
+  const pendingBasketsCount = useMemo(
+    () => approvedOrders.filter((o) => (o.procurement_status || 'بانتظار التوفير') === 'بانتظار التوفير').length,
+    [approvedOrders],
+  );
+
+  const uniqueAuditActions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of auditLogs) {
+      if (!map.has(l.action_type)) map.set(l.action_type, l.action_label);
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [auditLogs]);
+
+  const filteredReportAuditLogs = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return auditLogs.filter((l) => {
+      if (reportActionFilter && l.action_type !== reportActionFilter) return false;
+      const d = (l.created_at || '').slice(0, 10);
+      if (reportDateFrom && d < reportDateFrom) return false;
+      if (reportDateTo && d > reportDateTo) return false;
+      if (!q) return true;
+      return (
+        l.action_label.toLowerCase().includes(q) ||
+        (l.details || '').toLowerCase().includes(q) ||
+        (l.entity_id || '').toLowerCase().includes(q) ||
+        (l.target_user_id || '').toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, reportSearch, reportDateFrom, reportDateTo, reportActionFilter]);
+
+  const filteredReportBaskets = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return approvedOrders.filter((o) => {
+      if (reportActionFilter && (o.procurement_status || 'بانتظار التوفير') !== reportActionFilter) return false;
+      const d = (o.approved_at || o.created_at || '').slice(0, 10);
+      if (reportDateFrom && d < reportDateFrom) return false;
+      if (reportDateTo && d > reportDateTo) return false;
+      if (!q) return true;
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.user_id.toLowerCase().includes(q) ||
+        (o.customer_name || '').toLowerCase().includes(q) ||
+        (o.procurement_note || '').toLowerCase().includes(q)
+      );
+    });
+  }, [approvedOrders, reportSearch, reportDateFrom, reportDateTo, reportActionFilter]);
+
+  const filteredReportCatalog = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      if (reportActionFilter && p.category_id !== reportActionFilter) return false;
+      if (!q) return true;
+      return p.title.toLowerCase().includes(q) || p.category_name.toLowerCase().includes(q);
+    });
+  }, [products, reportSearch, reportActionFilter]);
+
+  function triggerPrintReport(payload: PrintReportPayload) {
+    setPrintReport(payload);
+    setTimeout(() => window.print(), 140);
+  }
+
+  function handleExportActiveReportPdf() {
+    if (reportDataset === 'audit') {
+      triggerPrintReport({
+        title: 'تقرير سجل عمليات وإجراءات المشتريات',
+        printedBy: principal.fullName || principal.username || 'مسؤول المشتريات',
+        meta: [
+          { label: 'من تاريخ', value: reportDateFrom || 'البداية' },
+          { label: 'إلى تاريخ', value: reportDateTo || 'حتى الآن' },
+          { label: 'عدد السجلات', value: formatNumberEn(filteredReportAuditLogs.length) },
+        ],
+        columns: ['التاريخ', 'الإجراء', 'الموظف', 'المرجع', 'المستفيد', 'المبلغ', 'التفاصيل'],
+        rows: filteredReportAuditLogs.map((l) => [
+          formatDateTimeEn(l.created_at),
+          l.action_label,
+          l.actor_name || l.actor_username || '—',
+          l.entity_id || '—',
+          l.target_user_id || '—',
+          l.amount !== null ? formatIqd(l.amount) : '—',
+          l.details || '—',
+        ]),
+      });
+      return;
+    }
+    if (reportDataset === 'baskets') {
+      triggerPrintReport({
+        title: 'تقرير السلات المطلوب توفيرها وحالات الاستلام',
+        printedBy: principal.fullName || principal.username || 'مسؤول المشتريات',
+        meta: [{ label: 'عدد السلات', value: formatNumberEn(filteredReportBaskets.length) }],
+        columns: ['رقم الطلب', 'المشتري', 'حالة المشتريات', 'الإجمالي', 'ملاحظة التوفير / سبب الرفض', 'تاريخ الاعتماد'],
+        rows: filteredReportBaskets.map((o) => [
+          o.id,
+          `${o.customer_name || o.user_id} (${o.user_id})`,
+          o.procurement_status || 'بانتظار التوفير',
+          formatIqd(o.final_total),
+          o.procurement_note || '—',
+          formatDateEn(o.approved_at || o.created_at),
+        ]),
+      });
+      return;
+    }
+    triggerPrintReport({
+      title: 'تقرير كتالوج المواد والأسعار والربح',
+      printedBy: principal.fullName || principal.username || 'مسؤول المشتريات',
+      meta: [{ label: 'عدد المواد', value: formatNumberEn(filteredReportCatalog.length) }],
+      columns: ['التصنيف', 'اسم المادة', 'سعر الشراء', 'سعر البيع', 'صافي الربح', 'الحالة'],
+      rows: filteredReportCatalog.map((p) => {
+        const buy = Number(p.purchase_price ?? 0);
+        return [
+          `${p.category_name} / ${p.subcategory_name}`,
+          p.title,
+          formatIqd(buy),
+          formatIqd(p.sell_price),
+          formatIqd(p.sell_price - buy),
+          p.is_active ? 'فعالة' : 'معطلة',
+        ];
+      }),
+    });
+  }
+
+  function handleExportActiveReportExcel() {
+    if (reportDataset === 'audit') {
+      exportToExcelXlsx({
+        filename: `تقرير_سجل_المشتريات_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        sheetName: 'سجل المشتريات',
+        title: 'المنصة الإلكترونية - سجل عمليات المشتريات',
+        rows: filteredReportAuditLogs,
+        columns: [
+          { header: 'التاريخ والوقت', value: (l) => formatDateTimeEn(l.created_at) },
+          { header: 'الإجراء', value: (l) => l.action_label },
+          { header: 'الموظف', value: (l) => l.actor_name || l.actor_username || '' },
+          { header: 'رقم المرجع', value: (l) => l.entity_id || '' },
+          { header: 'المستفيد', value: (l) => l.target_user_id || '' },
+          { header: 'المبلغ (د.ع)', value: (l) => (l.amount !== null ? l.amount : '') },
+          { header: 'التفاصيل', value: (l) => l.details || '' },
+        ],
+      });
+      return;
+    }
+    if (reportDataset === 'baskets') {
+      exportToExcelXlsx({
+        filename: `تقرير_السلات_المطلوب_توفيرها_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        sheetName: 'السلات المطلوبة',
+        title: 'المنصة الإلكترونية - السلات المطلوب توفيرها',
+        rows: filteredReportBaskets,
+        columns: [
+          { header: 'رقم الطلب', value: (o) => o.id },
+          { header: 'معرف المشتري', value: (o) => o.user_id },
+          { header: 'اسم المشتري', value: (o) => o.customer_name || '' },
+          { header: 'حالة التوفير', value: (o) => o.procurement_status || 'بانتظار التوفير' },
+          { header: 'الإجمالي (د.ع)', value: (o) => o.final_total },
+          { header: 'سبب الرفض / الملاحظة', value: (o) => o.procurement_note || '' },
+          { header: 'تاريخ الاعتماد', value: (o) => formatDateEn(o.approved_at || o.created_at) },
+        ],
+      });
+      return;
+    }
+    exportToExcelXlsx({
+      filename: `تقرير_كتالوج_المواد_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      sheetName: 'الكتالوج',
+      title: 'المنصة الإلكترونية - تقرير كتالوج المواد',
+      rows: filteredReportCatalog,
+      columns: [
+        { header: 'التصنيف الرئيسي', value: (p) => p.category_name },
+        { header: 'التصنيف الفرعي', value: (p) => p.subcategory_name },
+        { header: 'اسم المادة', value: (p) => p.title },
+        { header: 'سعر الشراء (د.ع)', value: (p) => p.purchase_price ?? 0 },
+        { header: 'سعر البيع (د.ع)', value: (p) => p.sell_price },
+        { header: 'صافي الربح (د.ع)', value: (p) => p.sell_price - Number(p.purchase_price ?? 0) },
+        { header: 'الحالة', value: (p) => (p.is_active ? 'فعالة' : 'معطلة') },
+      ],
+    });
+  }
+
   const pendingMissing = missingRequests.filter((m) => m.status === 'بانتظار مسؤول المشتريات');
 
   return (
+    <>
     <PortalLayout
       principal={principal}
       roleTitle="مسؤول المشتريات والكتالوج"
-      activeTab="main"
-      onTabChange={() => {}}
+      activeTab={activeTab}
+      onTabChange={(id) => setActiveTab(id as typeof activeTab)}
       onLogout={onLogout}
+      onRefresh={() => loadDashboard(true)}
+      refreshing={refreshing}
       tabs={[
         {
           id: 'main',
-          label: 'إدارة المشتريات والكتالوج الكامل',
+          label: 'السلات المطلوب توفيرها والكتالوج',
           icon: <Layers className="h-4 w-4" />,
-          badge: products.length,
+          badge: pendingBasketsCount > 0 ? pendingBasketsCount : products.length,
+        },
+        {
+          id: 'reports',
+          label: 'التقارير وسجل الإجراءات',
+          icon: <FileSpreadsheet className="h-4 w-4" />,
+          badge: auditLogs.length,
         },
       ]}
     >
@@ -418,7 +684,151 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         </div>
       )}
 
+      {activeTab === 'main' && (
       <div className="space-y-6">
+        {/* 0. DEDICATED APPROVED BASKETS SECTION (Req #8 & #9) */}
+        <section id="approved-baskets-section" className="rounded-2xl border-2 border-gold-500/60 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-black text-navy-950">السلات المطلوب توفيرها</h2>
+                <span className="rounded-full bg-navy-950 px-2.5 py-0.5 text-xs font-black text-gold-400 num-en">
+                  {formatNumberEn(pendingBasketsCount)} بانتظار التوفير
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                السلات المعتمدة نهائياً من المجهز — اختر لكل سلة إما (تم التجهيز والاستلام) أو (لم يتم التجهيز) مع إدخال السبب.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                ['', 'الكل'],
+                ['بانتظار التوفير', 'بانتظار التوفير'],
+                ['تم التجهيز والاستلام', 'تم التجهيز والاستلام'],
+                ['لم يتم التجهيز', 'لم يتم التجهيز'],
+              ].map(([val, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setBasketStatusFilter(val)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    basketStatusFilter === val
+                      ? 'bg-navy-950 text-gold-400'
+                      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filteredBaskets.length === 0 ? (
+            <p className="rounded-xl bg-slate-50 p-6 text-center text-sm font-bold text-slate-500">
+              لا توجد سلات معتمدة مطابقة لهذا التصنيف حالياً.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {filteredBaskets.map((basket) => {
+                const pStatus = basket.procurement_status || 'بانتظار التوفير';
+                const isBusy = busyBasketId === basket.id;
+                const isWaiting = pStatus === 'بانتظار التوفير';
+                return (
+                  <div
+                    key={basket.id}
+                    className={`rounded-2xl border p-4 space-y-3 ${
+                      isWaiting
+                        ? 'border-amber-300 bg-amber-50/30'
+                        : pStatus === 'تم التجهيز والاستلام'
+                        ? 'border-emerald-200 bg-emerald-50/25'
+                        : 'border-rose-200 bg-rose-50/25'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="rounded-lg bg-navy-950 px-3 py-1 text-xs font-black text-gold-400 num-en">
+                          {basket.id}
+                        </span>
+                        <StatusBadge status={pStatus} />
+                        <span className="text-xs font-bold text-navy-950">
+                          المشتري: {basket.customer_name || basket.user_id} (<span className="num-en">{basket.user_id}</span>)
+                        </span>
+                        <span className="text-xs text-slate-600 num-en">
+                          بطاقة: {basket.card_number || '—'} | هاتف: {basket.customer_phone || '—'}
+                        </span>
+                      </div>
+                      <div className="text-sm font-black text-navy-950 num-en">
+                        إجمالي السلة: {formatIqd(basket.final_total)}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                            <th className="p-2 text-right font-bold">المادة</th>
+                            <th className="p-2 text-right font-bold">اللون / المواصفة</th>
+                            <th className="p-2 text-right font-bold">الكمية</th>
+                            <th className="p-2 text-right font-bold">سعر الشراء</th>
+                            <th className="p-2 text-right font-bold">سعر البيع</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {basket.items.map((it) => (
+                            <tr key={it.id} className="border-b border-slate-100 last:border-0">
+                              <td className="p-2 font-bold text-navy-950">{it.title}</td>
+                              <td className="p-2">{it.color}</td>
+                              <td className="p-2 num-en font-bold">{it.qty}</td>
+                              <td className="p-2 num-en text-slate-600">{formatIqd(it.purchase_price)}</td>
+                              <td className="p-2 num-en font-bold">{formatIqd(it.unit_price)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {basket.procurement_note && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800">
+                        سبب عدم التجهيز / الملاحظة: {basket.procurement_note}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="text-[11px] text-slate-500 num-en">
+                        اعتمدها المجهز: {basket.approved_by || 'المجهز'}{' '}
+                        {basket.approved_at ? `• ${formatDateTimeEn(basket.approved_at)}` : ''}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isBusy || pStatus === 'تم التجهيز والاستلام'}
+                          onClick={() => void handleUpdateBasketProcurementStatus(basket.id, 'تم التجهيز والاستلام')}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          تم التجهيز والاستلام
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRejectBasketOrder(basket);
+                            setRejectReason(basket.procurement_note || '');
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2 text-xs font-black text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                        >
+                          <AlertTriangle className="h-4 w-4" />
+                          لم يتم التجهيز
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
         {/* 1. MISSING ITEM REQUESTS AT THE VERY TOP */}
         <section className="rounded-2xl border border-gold-400/50 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1022,6 +1432,235 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
           </div>
         </section>
       </div>
+      )}
+
+      {/* TAB 2: PROCUREMENT REPORTS & AUDIT LOGS */}
+      {activeTab === 'reports' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            {[
+              { id: 'audit', label: 'سجل إجراءات المشتريات (التدقيق)' },
+              { id: 'baskets', label: 'تقرير السلات المطلوب توفيرها' },
+              { id: 'catalog', label: 'تقرير كتالوج المواد' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setReportDataset(item.id as typeof reportDataset);
+                  setReportActionFilter('');
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-black transition ${
+                  reportDataset === item.id
+                    ? 'bg-navy-950 text-gold-400'
+                    : 'border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <ReportExportControls
+            title={
+              reportDataset === 'audit'
+                ? 'سجل إجراءات مسؤول المشتريات'
+                : reportDataset === 'baskets'
+                ? 'تقرير السلات المطلوب توفيرها وحالة التسليم'
+                : 'تقرير كتالوج المنتجات والأرباح'
+            }
+            subtitle="تصدير فوري بصيغة PDF أو Excel (.xlsx) باللغة العربية RTL"
+            search={reportSearch}
+            onSearchChange={setReportSearch}
+            dateFrom={reportDataset !== 'catalog' ? reportDateFrom : undefined}
+            onDateFromChange={reportDataset !== 'catalog' ? setReportDateFrom : undefined}
+            dateTo={reportDataset !== 'catalog' ? reportDateTo : undefined}
+            onDateToChange={reportDataset !== 'catalog' ? setReportDateTo : undefined}
+            selectFilter={
+              reportDataset === 'audit'
+                ? {
+                    label: 'نوع الإجراء',
+                    value: reportActionFilter,
+                    options: [{ value: '', label: 'كل الإجراءات' }, ...uniqueAuditActions],
+                    onChange: setReportActionFilter,
+                  }
+                : reportDataset === 'baskets'
+                ? {
+                    label: 'حالة التوفير',
+                    value: reportActionFilter,
+                    options: [
+                      { value: '', label: 'كل الحالات' },
+                      { value: 'بانتظار التوفير', label: 'بانتظار التوفير' },
+                      { value: 'تم التجهيز والاستلام', label: 'تم التجهيز والاستلام' },
+                      { value: 'لم يتم التجهيز', label: 'لم يتم التجهيز' },
+                    ],
+                    onChange: setReportActionFilter,
+                  }
+                : {
+                    label: 'التصنيف',
+                    value: reportActionFilter,
+                    options: [{ value: '', label: 'كل التصنيفات' }, ...categories.map((c) => ({ value: c.id, label: c.name }))],
+                    onChange: setReportActionFilter,
+                  }
+            }
+            totalCount={
+              reportDataset === 'audit'
+                ? filteredReportAuditLogs.length
+                : reportDataset === 'baskets'
+                ? filteredReportBaskets.length
+                : filteredReportCatalog.length
+            }
+            onExportPdf={handleExportActiveReportPdf}
+            onExportExcel={handleExportActiveReportExcel}
+            onResetFilters={() => {
+              setReportSearch('');
+              setReportDateFrom('');
+              setReportDateTo('');
+              setReportActionFilter('');
+            }}
+          />
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm overflow-x-auto">
+            {reportDataset === 'audit' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">التاريخ</th>
+                    <th className="p-3 text-right font-bold">الإجراء</th>
+                    <th className="p-3 text-right font-bold">الموظف</th>
+                    <th className="p-3 text-right font-bold">المرجع</th>
+                    <th className="p-3 text-right font-bold">المبلغ</th>
+                    <th className="p-3 text-right font-bold">التفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportAuditLogs.map((l) => (
+                    <tr key={l.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en text-slate-600">{formatDateTimeEn(l.created_at)}</td>
+                      <td className="p-2.5 font-bold text-navy-950">{l.action_label}</td>
+                      <td className="p-2.5">{l.actor_name || l.actor_username || '—'}</td>
+                      <td className="p-2.5 num-en font-bold">{l.entity_id || '—'}</td>
+                      <td className="p-2.5 num-en">{l.amount !== null ? formatIqd(l.amount) : '—'}</td>
+                      <td className="p-2.5 text-slate-700">{l.details || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {reportDataset === 'baskets' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">رقم السلة</th>
+                    <th className="p-3 text-right font-bold">المشتري</th>
+                    <th className="p-3 text-right font-bold">حالة التوفير</th>
+                    <th className="p-3 text-right font-bold">الإجمالي</th>
+                    <th className="p-3 text-right font-bold">الملاحظة / السبب</th>
+                    <th className="p-3 text-right font-bold">التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportBaskets.map((o) => (
+                    <tr key={o.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en font-bold">{o.id}</td>
+                      <td className="p-2.5 font-bold">{o.customer_name || o.user_id}</td>
+                      <td className="p-2.5"><StatusBadge status={o.procurement_status || 'بانتظار التوفير'} /></td>
+                      <td className="p-2.5 num-en font-bold">{formatIqd(o.final_total)}</td>
+                      <td className="p-2.5 text-rose-700">{o.procurement_note || '—'}</td>
+                      <td className="p-2.5 num-en text-slate-500">{formatDateEn(o.approved_at || o.created_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {reportDataset === 'catalog' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">التصنيف</th>
+                    <th className="p-3 text-right font-bold">المادة</th>
+                    <th className="p-3 text-right font-bold">سعر الشراء</th>
+                    <th className="p-3 text-right font-bold">سعر البيع</th>
+                    <th className="p-3 text-right font-bold">صافي الربح</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportCatalog.map((p) => {
+                    const buy = Number(p.purchase_price ?? 0);
+                    return (
+                      <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
+                        <td className="p-2.5">{p.category_name}</td>
+                        <td className="p-2.5 font-bold">{p.title}</td>
+                        <td className="p-2.5 num-en">{formatIqd(buy)}</td>
+                        <td className="p-2.5 num-en font-bold">{formatIqd(p.sell_price)}</td>
+                        <td className="p-2.5 num-en font-black text-emerald-700">{formatIqd(p.sell_price - buy)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* REJECT BASKET MANDATORY REASON MODAL (Req #9) */}
+      {rejectBasketOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSubmitRejectBasket}
+            className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h4 className="text-base font-black text-navy-950">تثبيت عدم تجهيز السلة ({rejectBasketOrder.id})</h4>
+                <p className="text-[11px] font-semibold text-rose-700">
+                  إدخال سبب عدم التجهيز إجباري، وسيتم حفظه وإشعار المشتري واستبعاد قيمة السلة من المديونية.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRejectBasketOrder(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-navy-950 mb-1">سبب عدم التجهيز / الملاحظة *</label>
+              <textarea
+                required
+                minLength={3}
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="مثال: تعذر توفر الموديل المطلوب لدى الوكيل حالياً..."
+                className="w-full rounded-xl border border-slate-300 p-3 text-xs focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRejectBasketOrder(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                disabled={busyBasketId === rejectBasketOrder.id}
+                className="rounded-xl bg-rose-600 px-5 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                حفظ وتثبيت (لم يتم التجهيز)
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {productToDelete && (
         <div
@@ -1089,5 +1728,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         </div>
       )}
     </PortalLayout>
+    <PrintableReportSheet report={printReport} />
+    </>
   );
 };

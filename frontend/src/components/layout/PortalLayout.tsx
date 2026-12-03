@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, LogOut, CreditCard } from 'lucide-react';
+import { Bell, LogOut, CreditCard, RefreshCw } from 'lucide-react';
 import type { Principal } from '../../types';
 
 interface NavTab {
@@ -19,6 +19,8 @@ interface PortalLayoutProps {
   onLogout: () => void;
   unreadNotifications?: number;
   onOpenNotifications?: () => void;
+  onRefresh?: () => void | Promise<void>;
+  refreshing?: boolean;
   headerExtra?: React.ReactNode;
   children: React.ReactNode;
 }
@@ -35,6 +37,8 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   onLogout,
   unreadNotifications = 0,
   onOpenNotifications,
+  onRefresh,
+  refreshing = false,
   headerExtra,
   children,
 }) => {
@@ -83,6 +87,19 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
 
           <div className="flex items-center gap-2.5">
             {headerExtra}
+
+            {onRefresh && (
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void onRefresh()}
+                title="تحديث البيانات فوراً"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-500/40 bg-navy-900 px-3 py-2 text-xs font-bold text-gold-400 transition hover:border-gold-400 hover:bg-navy-800 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>{refreshing ? 'جاري التحديث...' : 'تحديث'}</span>
+              </button>
+            )}
 
             {onOpenNotifications && (
               <button

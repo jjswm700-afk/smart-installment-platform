@@ -14,15 +14,20 @@ import {
   Banknote,
   CalendarClock,
   Pencil,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { ImagePickerControl } from '../components/common/ImagePickerControl';
 import { ReceiptModal } from '../components/common/ReceiptModal';
 import { PrintWalletReport } from '../components/common/PrintWalletReport';
 import { InstallmentScheduleTable } from '../components/common/InstallmentScheduleTable';
+import { ReportExportControls } from '../components/common/ReportExportControls';
+import { PrintableReportSheet, type PrintReportPayload } from '../components/common/PrintableReportSheet';
 import { apiRequest } from '../lib/api';
-import { formatDateEn, formatIqd, formatNumberEn } from '../lib/format';
+import { exportToExcelXlsx } from '../lib/exportReports';
+import { formatDateEn, formatDateTimeEn, formatIqd, formatNumberEn } from '../lib/format';
 import type {
+  AuditLogItem,
   NotificationItem,
   PaymentRecord,
   Principal,
@@ -43,7 +48,8 @@ interface FundingRow {
 }
 
 export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, onLogout }) => {
-  const [activeTab, setActiveTab] = useState<'ledger' | 'payments' | 'whatsapp'>('ledger');
+  const [activeTab, setActiveTab] = useState<'ledger' | 'payments' | 'whatsapp' | 'reports'>('ledger');
+  const [refreshing, setRefreshing] = useState(false);
   const [kpis, setKpis] = useState<WalletKpis>({
     totalCapital: 0,
     totalPurchaseSpent: 0,
@@ -57,6 +63,18 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
   const [usersLedger, setUsersLedger] = useState<UserLedgerRow[]>([]);
   const [recentPayments, setRecentPayments] = useState<PaymentRecord[]>([]);
   const [recentNotifications, setRecentNotifications] = useState<NotificationItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
+
+  // Print controller ('wallet' uses PrintWalletReport, 'report' uses PrintableReportSheet)
+  const [printMode, setPrintMode] = useState<'wallet' | 'report'>('wallet');
+  const [printReport, setPrintReport] = useState<PrintReportPayload | null>(null);
+
+  // Reports tab state (Req #10)
+  const [reportDataset, setReportDataset] = useState<'audit' | 'payments' | 'funding' | 'ledger'>('audit');
+  const [reportSearch, setReportSearch] = useState('');
+  const [reportDateFrom, setReportDateFrom] = useState('');
+  const [reportDateTo, setReportDateTo] = useState('');
+  const [reportActionFilter, setReportActionFilter] = useState('');
 
   // Search ledger
   const [userSearch, setUserSearch] = useState('');
@@ -228,7 +246,8 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
     }
   }
 
-  async function loadDashboard() {
+  async function loadDashboard(isManualRefresh = false) {
+    if (isManualRefresh) setRefreshing(true);
     try {
       const data = await apiRequest<{
         kpis: WalletKpis;
@@ -236,21 +255,282 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
         usersLedger: UserLedgerRow[];
         recentPayments: PaymentRecord[];
         recentNotifications: NotificationItem[];
+        auditLogs?: AuditLogItem[];
       }>('/api/accountant/dashboard');
       setKpis(data.kpis);
       setFundingHistory(data.fundingHistory);
       setUsersLedger(data.usersLedger);
       setRecentPayments(data.recentPayments);
       setRecentNotifications(data.recentNotifications);
+      setAuditLogs(data.auditLogs || []);
       if (!payUserId && data.usersLedger.length > 0) {
         const firstWithDebt = data.usersLedger.find((u) => u.remaining_balance > 0) || data.usersLedger[0];
         setPayUserId(firstWithDebt.user_id);
         setPayAmount(getSuggestedPayAmount(firstWithDebt));
         setWaUserId(firstWithDebt.user_id);
       }
+      if (isManualRefresh) {
+        showToast('ok', 'تم تحديث البيانات المالية وحسابات المشترين بنجاح');
+      }
     } catch (err) {
       showToast('err', err instanceof Error ? err.message : 'تعذر تحميل بيانات المحاسب');
+    } finally {
+      if (isManualRefresh) setRefreshing(false);
     }
+  }
+
+  function triggerPrintWallet() {
+    setPrintMode('wallet');
+    setPrintReport(null);
+    setTimeout(() => window.print(), 140);
+  }
+
+  function triggerCustomPrintReport(payload: PrintReportPayload) {
+    setPrintMode('report');
+    setPrintReport(payload);
+    setTimeout(() => window.print(), 140);
+  }
+
+  function handleExportCustomerSchedulePdf(user: UserLedgerRow) {
+    const plan = user.installmentPlan;
+    triggerCustomPrintReport({
+      title: 'كشف وجدول الاستحقاق الشهري للأقساط (PDF)',
+      subtitle: `المستفيد: ${user.full_name || 'بدون اسم مسجل'} — رقم البطاقة: ${user.card_number}`,
+      printedBy: principal.fullName || principal.username || 'المحاسب',
+      meta: [
+        { label: 'اسم الزبون', value: user.full_name || 'غير محدث' },
+        { label: 'معرف الحساب', value: user.user_id },
+        { label: 'رقم البطاقة', value: user.card_number },
+        { label: 'رقم الهاتف', value: user.phone || '—' },
+        {
+          label: 'سياسة التقسيط',
+          value: plan ? `${plan.monthlyPercent}% شهرياً لمدة ${plan.monthsCount} أشهر` : '—',
+        },
+        { label: 'أول تاريخ استحقاق', value: plan?.firstDueDate ? formatDateEn(plan.firstDueDate) : '—' },
+      ],
+      kpis: [
+        { label: 'إجمالي المشتريات المعتمدة', value: formatIqd(user.total_debt) },
+        { label: 'إجمالي المبالغ المسددة', value: formatIqd(user.total_paid) },
+        { label: 'الرصيد المتبقي بذمته', value: formatIqd(user.remaining_balance) },
+        { label: 'القسط الشهري المعتمد', value: plan ? formatIqd(plan.monthlyAmount) : '—' },
+      ],
+      columns: ['رقم القسط', 'تاريخ الاستحقاق', 'مبلغ القسط', 'المسدد من القسط', 'المتبقي من القسط', 'الحالة'],
+      rows:
+        plan?.schedule.map((row) => [
+          `القسط ${row.index}`,
+          formatDateEn(row.dueDate),
+          formatIqd(row.amount),
+          formatIqd(row.paidAmount),
+          formatIqd(row.remainingAmount),
+          row.status,
+        ]) ?? [],
+      emptyText: 'لا يوجد جدول أقساط نشط أو مبالغ مستحقة لهذا المستفيد حالياً.',
+    });
+  }
+
+  const uniqueAuditActions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of auditLogs) {
+      if (!map.has(l.action_type)) map.set(l.action_type, l.action_label);
+    }
+    return Array.from(map.entries()).map(([value, label]) => ({ value, label }));
+  }, [auditLogs]);
+
+  const filteredReportAudit = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return auditLogs.filter((l) => {
+      if (reportActionFilter && l.action_type !== reportActionFilter) return false;
+      const d = (l.created_at || '').slice(0, 10);
+      if (reportDateFrom && d < reportDateFrom) return false;
+      if (reportDateTo && d > reportDateTo) return false;
+      if (!q) return true;
+      return (
+        l.action_label.toLowerCase().includes(q) ||
+        (l.details || '').toLowerCase().includes(q) ||
+        (l.target_user_id || '').toLowerCase().includes(q) ||
+        (l.entity_id || '').toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, reportSearch, reportDateFrom, reportDateTo, reportActionFilter]);
+
+  const filteredReportPayments = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return recentPayments.filter((p) => {
+      if (reportActionFilter && p.method !== reportActionFilter) return false;
+      const d = (p.payment_date || p.created_at || '').slice(0, 10);
+      if (reportDateFrom && d < reportDateFrom) return false;
+      if (reportDateTo && d > reportDateTo) return false;
+      if (!q) return true;
+      return (
+        p.id.toLowerCase().includes(q) ||
+        p.user_id.toLowerCase().includes(q) ||
+        (p.customer_name || '').toLowerCase().includes(q) ||
+        (p.note || '').toLowerCase().includes(q)
+      );
+    });
+  }, [recentPayments, reportSearch, reportDateFrom, reportDateTo, reportActionFilter]);
+
+  const filteredReportFunding = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return fundingHistory.filter((f) => {
+      const d = (f.funding_date || '').slice(0, 10);
+      if (reportDateFrom && d < reportDateFrom) return false;
+      if (reportDateTo && d > reportDateTo) return false;
+      if (!q) return true;
+      return f.id.toLowerCase().includes(q) || (f.note || '').toLowerCase().includes(q);
+    });
+  }, [fundingHistory, reportSearch, reportDateFrom, reportDateTo]);
+
+  const filteredReportLedger = useMemo(() => {
+    const q = reportSearch.trim().toLowerCase();
+    return usersLedger.filter((u) => {
+      if (reportActionFilter === 'WITH_DEBT' && u.remaining_balance <= 0) return false;
+      if (reportActionFilter === 'CLEARED' && u.remaining_balance > 0) return false;
+      if (!q) return true;
+      return (
+        u.user_id.toLowerCase().includes(q) ||
+        (u.full_name || '').toLowerCase().includes(q) ||
+        u.card_number.includes(q)
+      );
+    });
+  }, [usersLedger, reportSearch, reportActionFilter]);
+
+  function handleExportActiveReportPdf() {
+    if (reportDataset === 'audit') {
+      triggerCustomPrintReport({
+        title: 'تقرير سجل عمليات وإجراءات المحاسب',
+        printedBy: principal.fullName || principal.username || 'المحاسب',
+        meta: [{ label: 'عدد السجلات', value: formatNumberEn(filteredReportAudit.length) }],
+        columns: ['التاريخ', 'الإجراء', 'الموظف', 'المستفيد', 'المرجع', 'المبلغ', 'التفاصيل'],
+        rows: filteredReportAudit.map((l) => [
+          formatDateTimeEn(l.created_at),
+          l.action_label,
+          l.actor_name || l.actor_username || '—',
+          l.target_user_id || '—',
+          l.entity_id || '—',
+          l.amount !== null ? formatIqd(l.amount) : '—',
+          l.details || '—',
+        ]),
+      });
+      return;
+    }
+    if (reportDataset === 'payments') {
+      triggerCustomPrintReport({
+        title: 'تقرير سجل الدفعات وتسديد الأقساط',
+        printedBy: principal.fullName || principal.username || 'المحاسب',
+        meta: [{ label: 'عدد الدفعات', value: formatNumberEn(filteredReportPayments.length) }],
+        columns: ['رقم الوصل', 'المشتري', 'التاريخ', 'المبلغ المسدد', 'طريقة الدفع', 'ملاحظات'],
+        rows: filteredReportPayments.map((p) => [
+          p.id,
+          `${p.customer_name || p.user_id} (${p.user_id})`,
+          formatDateEn(p.payment_date),
+          formatIqd(p.amount),
+          p.method,
+          p.note || '—',
+        ]),
+      });
+      return;
+    }
+    if (reportDataset === 'funding') {
+      triggerCustomPrintReport({
+        title: 'تقرير تغذية رأس مال المحفظة الكلية',
+        printedBy: principal.fullName || principal.username || 'المحاسب',
+        meta: [{ label: 'إجمالي الحركات', value: formatNumberEn(filteredReportFunding.length) }],
+        columns: ['المعرف', 'التاريخ', 'المبلغ المضاف', 'الملاحظات'],
+        rows: filteredReportFunding.map((f) => [f.id, formatDateEn(f.funding_date), formatIqd(f.amount), f.note || '—']),
+      });
+      return;
+    }
+    triggerCustomPrintReport({
+      title: 'تقرير أرصدة وذمم جميع المشترين',
+      printedBy: principal.fullName || principal.username || 'المحاسب',
+      kpis: [
+        { label: 'المبيعات المعتمدة', value: formatIqd(kpis.totalApprovedSales) },
+        { label: 'إجمالي التحصيل', value: formatIqd(kpis.totalCollected) },
+        { label: 'إجمالي الذمم المتبقية', value: formatIqd(kpis.totalReceivables) },
+        { label: 'رأس المال المتاح', value: formatIqd(kpis.availableCash) },
+      ],
+      columns: ['المعرف', 'الاسم', 'الهاتف', 'المشتريات', 'المسدد', 'المتبقي', 'القسط الشهري'],
+      rows: filteredReportLedger.map((u) => [
+        u.user_id,
+        u.full_name || 'غير محدث',
+        u.phone || '—',
+        formatIqd(u.total_debt),
+        formatIqd(u.total_paid),
+        formatIqd(u.remaining_balance),
+        u.installmentPlan ? formatIqd(u.installmentPlan.monthlyAmount) : '—',
+      ]),
+    });
+  }
+
+  function handleExportActiveReportExcel() {
+    if (reportDataset === 'audit') {
+      exportToExcelXlsx({
+        filename: `تقرير_سجل_المحاسب_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        sheetName: 'سجل المحاسب',
+        title: 'المنصة الإلكترونية - سجل عمليات المحاسب',
+        rows: filteredReportAudit,
+        columns: [
+          { header: 'التاريخ والوقت', value: (l) => formatDateTimeEn(l.created_at) },
+          { header: 'نوع الإجراء', value: (l) => l.action_label },
+          { header: 'الموظف', value: (l) => l.actor_name || l.actor_username || '' },
+          { header: 'المستفيد', value: (l) => l.target_user_id || '' },
+          { header: 'رقم المرجع', value: (l) => l.entity_id || '' },
+          { header: 'المبلغ (د.ع)', value: (l) => (l.amount !== null ? l.amount : '') },
+          { header: 'التفاصيل', value: (l) => l.details || '' },
+        ],
+      });
+      return;
+    }
+    if (reportDataset === 'payments') {
+      exportToExcelXlsx({
+        filename: `تقرير_الدفعات_المالية_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        sheetName: 'سجل الدفعات',
+        title: 'المنصة الإلكترونية - سجل تسديد الأقساط',
+        rows: filteredReportPayments,
+        columns: [
+          { header: 'رقم الدفعة', value: (p) => p.id },
+          { header: 'معرف المشتري', value: (p) => p.user_id },
+          { header: 'اسم المشتري', value: (p) => p.customer_name || '' },
+          { header: 'تاريخ الدفع', value: (p) => formatDateEn(p.payment_date) },
+          { header: 'المبلغ (د.ع)', value: (p) => p.amount },
+          { header: 'طريقة التسديد', value: (p) => p.method },
+          { header: 'ملاحظات', value: (p) => p.note || '' },
+        ],
+      });
+      return;
+    }
+    if (reportDataset === 'funding') {
+      exportToExcelXlsx({
+        filename: `تقرير_تغذية_المحفظة_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        sheetName: 'تغذية رأس المال',
+        title: 'المنصة الإلكترونية - تغذية رأس مال المحفظة',
+        rows: filteredReportFunding,
+        columns: [
+          { header: 'المعرف', value: (f) => f.id },
+          { header: 'التاريخ', value: (f) => formatDateEn(f.funding_date) },
+          { header: 'المبلغ المضاف (د.ع)', value: (f) => f.amount },
+          { header: 'الملاحظات', value: (f) => f.note || '' },
+        ],
+      });
+      return;
+    }
+    exportToExcelXlsx({
+      filename: `تقرير_ذمم_المشترين_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      sheetName: 'ذمم المشترين',
+      title: 'المنصة الإلكترونية - أرصدة وذمم المشترين',
+      rows: filteredReportLedger,
+      columns: [
+        { header: 'معرف المشتري', value: (u) => u.user_id },
+        { header: 'الاسم الكامل', value: (u) => u.full_name || 'غير محدث' },
+        { header: 'رقم البطاقة', value: (u) => u.card_number },
+        { header: 'الهاتف', value: (u) => u.phone || '' },
+        { header: 'إجمالي المشتريات', value: (u) => u.total_debt },
+        { header: 'إجمالي المسدد', value: (u) => u.total_paid },
+        { header: 'المتبقي بذمته', value: (u) => u.remaining_balance },
+        { header: 'القسط الشهري', value: (u) => u.installmentPlan?.monthlyAmount ?? 0 },
+      ],
+    });
   }
 
   useEffect(() => {
@@ -378,6 +658,8 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
         activeTab={activeTab}
         onTabChange={(id) => setActiveTab(id as typeof activeTab)}
         onLogout={onLogout}
+        onRefresh={() => loadDashboard(true)}
+        refreshing={refreshing}
         headerExtra={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -390,7 +672,7 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={triggerPrintWallet}
               className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/50 bg-navy-900 px-3.5 py-2 text-xs font-bold text-gold-400 hover:bg-navy-800"
             >
               <FileDown className="h-4 w-4" />
@@ -402,6 +684,7 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
           { id: 'ledger', label: 'المحفظة وأرصدة المستخدمين وتسديد الأقساط', icon: <Wallet className="h-4 w-4" /> },
           { id: 'payments', label: 'سجل الدفعات والوصولات', icon: <Receipt className="h-4 w-4" />, badge: recentPayments.length },
           { id: 'whatsapp', label: 'إرسال إشعارات الواتساب', icon: <Send className="h-4 w-4" /> },
+          { id: 'reports', label: 'التقارير وسجل الإجراءات', icon: <FileSpreadsheet className="h-4 w-4" />, badge: auditLogs.length },
         ]}
       >
         {toast && (
@@ -567,6 +850,15 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                               >
                                 <CalendarClock className="h-3.5 w-3.5" />
                                 الجدول والتعديل
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleExportCustomerSchedulePdf(u)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-2.5 py-1.5 text-[11px] font-bold text-gold-400 hover:bg-navy-900"
+                                title="تصدير جدول استحقاق المشتري بصيغة PDF"
+                              >
+                                <FileDown className="h-3.5 w-3.5" />
+                                تصدير جدول الاستحقاق (PDF)
                               </button>
                             </div>
                           </td>
@@ -955,7 +1247,217 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
           </div>
         )}
 
-        {/* FUNDING CAPITAL MODAL */}
+      {/* TAB 4: COMPREHENSIVE AUDIT & FINANCIAL REPORTS (PDF / EXCEL) */}
+      {activeTab === 'reports' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            {[
+              { id: 'audit', label: 'سجل إجراءات المحاسب (التدقيق)' },
+              { id: 'payments', label: 'تقرير الدفعات والتحصيل' },
+              { id: 'funding', label: 'تقرير تغذية رأس المال' },
+              { id: 'ledger', label: 'كشف أرصدة وذمم المشترين' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setReportDataset(item.id as typeof reportDataset);
+                  setReportActionFilter('');
+                }}
+                className={`rounded-xl px-4 py-2 text-xs font-black transition ${
+                  reportDataset === item.id
+                    ? 'bg-navy-950 text-gold-400'
+                    : 'border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <ReportExportControls
+            title={
+              reportDataset === 'audit'
+                ? 'سجل عمليات وإجراءات المحاسب'
+                : reportDataset === 'payments'
+                ? 'تقرير تسديد الأقساط والدفعات المالية'
+                : reportDataset === 'funding'
+                ? 'تقرير تغذية المحفظة الكلية'
+                : 'تقرير أرصدة وذمم المشترين'
+            }
+            subtitle="تصدير فوري بصيغة PDF للطباعة أو Excel (.xlsx) باللغة العربية RTL"
+            search={reportSearch}
+            onSearchChange={setReportSearch}
+            dateFrom={reportDataset !== 'ledger' ? reportDateFrom : undefined}
+            onDateFromChange={reportDataset !== 'ledger' ? setReportDateFrom : undefined}
+            dateTo={reportDataset !== 'ledger' ? reportDateTo : undefined}
+            onDateToChange={reportDataset !== 'ledger' ? setReportDateTo : undefined}
+            selectFilter={
+              reportDataset === 'audit'
+                ? {
+                    label: 'نوع الإجراء',
+                    value: reportActionFilter,
+                    options: [{ value: '', label: 'كل الإجراءات' }, ...uniqueAuditActions],
+                    onChange: setReportActionFilter,
+                  }
+                : reportDataset === 'payments'
+                ? {
+                    label: 'طريقة التسديد',
+                    value: reportActionFilter,
+                    options: [
+                      { value: '', label: 'كل الطرق' },
+                      { value: 'دفع مباشر (نقداً)', label: 'دفع مباشر (نقداً)' },
+                      { value: 'الدفع بواسطة كي كارد (Qi Card)', label: 'كي كارد (Qi Card)' },
+                    ],
+                    onChange: setReportActionFilter,
+                  }
+                : reportDataset === 'ledger'
+                ? {
+                    label: 'حالة الذمة',
+                    value: reportActionFilter,
+                    options: [
+                      { value: '', label: 'الكل' },
+                      { value: 'WITH_DEBT', label: 'عليه متبقي' },
+                      { value: 'CLEARED', label: 'مسدد بالكامل / بدون دين' },
+                    ],
+                    onChange: setReportActionFilter,
+                  }
+                : undefined
+            }
+            totalCount={
+              reportDataset === 'audit'
+                ? filteredReportAudit.length
+                : reportDataset === 'payments'
+                ? filteredReportPayments.length
+                : reportDataset === 'funding'
+                ? filteredReportFunding.length
+                : filteredReportLedger.length
+            }
+            onExportPdf={handleExportActiveReportPdf}
+            onExportExcel={handleExportActiveReportExcel}
+            onResetFilters={() => {
+              setReportSearch('');
+              setReportDateFrom('');
+              setReportDateTo('');
+              setReportActionFilter('');
+            }}
+          />
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm overflow-x-auto">
+            {reportDataset === 'audit' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">التاريخ</th>
+                    <th className="p-3 text-right font-bold">الإجراء</th>
+                    <th className="p-3 text-right font-bold">الموظف</th>
+                    <th className="p-3 text-right font-bold">المستفيد</th>
+                    <th className="p-3 text-right font-bold">المبلغ</th>
+                    <th className="p-3 text-right font-bold">التفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportAudit.map((l) => (
+                    <tr key={l.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en text-slate-600">{formatDateTimeEn(l.created_at)}</td>
+                      <td className="p-2.5 font-bold text-navy-950">{l.action_label}</td>
+                      <td className="p-2.5">{l.actor_name || l.actor_username || '—'}</td>
+                      <td className="p-2.5 num-en font-bold">{l.target_user_id || '—'}</td>
+                      <td className="p-2.5 num-en font-bold">{l.amount !== null ? formatIqd(l.amount) : '—'}</td>
+                      <td className="p-2.5 text-slate-700">{l.details || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {reportDataset === 'payments' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">رقم الوصل</th>
+                    <th className="p-3 text-right font-bold">المشتري</th>
+                    <th className="p-3 text-right font-bold">التاريخ</th>
+                    <th className="p-3 text-right font-bold">المبلغ</th>
+                    <th className="p-3 text-right font-bold">الطريقة</th>
+                    <th className="p-3 text-right font-bold">الملاحظات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportPayments.map((p) => (
+                    <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en font-bold">{p.id}</td>
+                      <td className="p-2.5 font-bold">{p.customer_name || p.user_id}</td>
+                      <td className="p-2.5 num-en">{formatDateEn(p.payment_date)}</td>
+                      <td className="p-2.5 num-en font-black text-emerald-700">{formatIqd(p.amount)}</td>
+                      <td className="p-2.5">{p.method}</td>
+                      <td className="p-2.5">{p.note || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {reportDataset === 'funding' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">المعرف</th>
+                    <th className="p-3 text-right font-bold">التاريخ</th>
+                    <th className="p-3 text-right font-bold">المبلغ المضاف</th>
+                    <th className="p-3 text-right font-bold">الملاحظات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportFunding.map((f) => (
+                    <tr key={f.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en font-bold">{f.id}</td>
+                      <td className="p-2.5 num-en">{formatDateEn(f.funding_date)}</td>
+                      <td className="p-2.5 num-en font-bold">{formatIqd(f.amount)}</td>
+                      <td className="p-2.5">{f.note || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {reportDataset === 'ledger' && (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                    <th className="p-3 text-right font-bold">المعرف</th>
+                    <th className="p-3 text-right font-bold">المشتري</th>
+                    <th className="p-3 text-right font-bold">المشتريات</th>
+                    <th className="p-3 text-right font-bold">المسدد</th>
+                    <th className="p-3 text-right font-bold">المتبقي</th>
+                    <th className="p-3 text-right font-bold">جدول الاستحقاق</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredReportLedger.map((u) => (
+                    <tr key={u.user_id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 num-en font-bold">{u.user_id}</td>
+                      <td className="p-2.5 font-bold">{u.full_name || 'غير محدث'}</td>
+                      <td className="p-2.5 num-en">{formatIqd(u.total_debt)}</td>
+                      <td className="p-2.5 num-en text-emerald-700">{formatIqd(u.total_paid)}</td>
+                      <td className="p-2.5 num-en font-bold text-rose-700">{formatIqd(u.remaining_balance)}</td>
+                      <td className="p-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleExportCustomerSchedulePdf(u)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-2.5 py-1 text-[11px] font-bold text-gold-400 hover:bg-navy-900"
+                        >
+                          <FileDown className="h-3.5 w-3.5" />
+                          PDF
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* FUNDING CAPITAL MODAL */}
         {fundingOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
             <form onSubmit={handleAddFunding} className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -1029,16 +1531,25 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
             aria-labelledby="plan-modal-title"
           >
             <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
-              <div className="sticky top-0 z-10 flex items-center justify-between bg-navy-950 px-5 py-3.5 text-white">
-                <div>
-                  <h3 id="plan-modal-title" className="text-sm font-black">
-                    جدول الأقساط وتعديل الخطة — {planModalUser.full_name || planModalUser.user_id} (
-                    <span className="num-en">{planModalUser.user_id}</span>)
-                  </h3>
-                  <p className="text-[11px] text-gold-400">
-                    الرصيد المتبقي الحالي: <span className="num-en font-bold">{formatIqd(planModalUser.remaining_balance)}</span>
-                  </p>
-                </div>
+            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-navy-950 px-5 py-3.5 text-white">
+              <div>
+                <h3 id="plan-modal-title" className="text-sm font-black">
+                  جدول الأقساط وتعديل الخطة — {planModalUser.full_name || planModalUser.user_id} (
+                  <span className="num-en">{planModalUser.user_id}</span>)
+                </h3>
+                <p className="text-[11px] text-gold-400">
+                  الرصيد المتبقي الحالي: <span className="num-en font-bold">{formatIqd(planModalUser.remaining_balance)}</span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleExportCustomerSchedulePdf(planModalUser)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gold-500 px-3.5 py-1.5 text-xs font-black text-navy-950 hover:bg-gold-400"
+                >
+                  <FileDown className="h-4 w-4" />
+                  تصدير جدول الاستحقاق (PDF)
+                </button>
                 <button
                   type="button"
                   onClick={() => !savingPlan && setPlanModalUser(null)}
@@ -1048,6 +1559,7 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                   <X className="h-5 w-5" />
                 </button>
               </div>
+            </div>
 
               <div className="p-5 space-y-6">
                 {planModalUser.installmentPlan && (
@@ -1350,7 +1862,8 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
       </PortalLayout>
 
       {/* Printable Arabic RTL PDF Statement */}
-      <PrintWalletReport kpis={kpis} usersLedger={usersLedger} />
+      {printMode === 'wallet' && <PrintWalletReport kpis={kpis} usersLedger={usersLedger} />}
+      {printMode === 'report' && <PrintableReportSheet report={printReport} />}
     </>
   );
 };

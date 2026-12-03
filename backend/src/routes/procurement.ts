@@ -8,6 +8,8 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createUploaders } from '../middleware/upload.js';
 import { createNotification } from '../services/whatsapp.js';
 import { formatIqd } from '../services/walletMath.js';
+import { queryAuditLogs, recordAuditLog } from '../services/auditLog.js';
+import { rescheduleInstallmentsOnOrderApprove } from '../services/installmentMath.js';
 import { env } from '../config/env.js';
 
 function parseColorsInput(raw: unknown): string[] {
@@ -41,30 +43,91 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
 
   router.get('/dashboard', async (_req, res, next) => {
     try {
-      const [settingsRes, catRes, subRes, colorsRes, missingRes, productsRes] = await Promise.all([
-        db.query<{ default_profit_percent: number }>(
-          'SELECT default_profit_percent FROM system_settings WHERE id = 1',
-        ),
-        db.query<{ id: string; name: string }>('SELECT id, name FROM categories ORDER BY id'),
-        db.query<{ id: string; category_id: string; name: string }>(
-          'SELECT id, category_id, name FROM subcategories ORDER BY category_id, id',
-        ),
-        db.query<{ name: string; hex_code: string | null }>('SELECT name, hex_code FROM system_colors ORDER BY name'),
-        db.query(
-          `SELECT m.*, u.full_name AS customer_name, u.phone AS customer_phone, u.card_number
-           FROM missing_item_requests m
-           JOIN users u ON u.user_id = m.user_id
-           ORDER BY CASE WHEN m.status = 'بانتظار مسؤول المشتريات' THEN 1 ELSE 2 END, m.created_at DESC`,
-        ),
-        db.query(
-          `SELECT p.*, c.name AS category_name, s.name AS subcategory_name
-           FROM products p
-           JOIN categories c ON c.id = p.category_id
-           JOIN subcategories s ON s.id = p.subcategory_id
-           WHERE COALESCE(p.is_deleted, FALSE) = FALSE
-           ORDER BY p.created_at DESC, p.id ASC`,
-        ),
-      ]);
+      const [settingsRes, catRes, subRes, colorsRes, missingRes, productsRes, approvedOrdersRes, auditLogs] =
+        await Promise.all([
+          db.query<{ default_profit_percent: number }>(
+            'SELECT default_profit_percent FROM system_settings WHERE id = 1',
+          ),
+          db.query<{ id: string; name: string }>('SELECT id, name FROM categories ORDER BY id'),
+          db.query<{ id: string; category_id: string; name: string }>(
+            'SELECT id, category_id, name FROM subcategories ORDER BY category_id, id',
+          ),
+          db.query<{ name: string; hex_code: string | null }>('SELECT name, hex_code FROM system_colors ORDER BY name'),
+          db.query(
+            `SELECT m.*, u.full_name AS customer_name, u.phone AS customer_phone, u.card_number
+             FROM missing_item_requests m
+             JOIN users u ON u.user_id = m.user_id
+             ORDER BY CASE WHEN m.status = 'بانتظار مسؤول المشتريات' THEN 1 ELSE 2 END, m.created_at DESC`,
+          ),
+          db.query(
+            `SELECT p.*, c.name AS category_name, s.name AS subcategory_name
+             FROM products p
+             JOIN categories c ON c.id = p.category_id
+             JOIN subcategories s ON s.id = p.subcategory_id
+             WHERE COALESCE(p.is_deleted, FALSE) = FALSE
+             ORDER BY p.created_at DESC, p.id ASC`,
+          ),
+          db.query<{
+            id: string;
+            user_id: string;
+            customer_name: string | null;
+            customer_phone: string | null;
+            card_number: string;
+            status: string;
+            final_total: number;
+            note: string | null;
+            approved_by: string | null;
+            approved_at: string | null;
+            procurement_status: string;
+            procurement_note: string | null;
+            procurement_updated_by: string | null;
+            procurement_updated_at: string | null;
+            created_at: string;
+          }>(
+            `SELECT o.id, o.user_id, u.full_name AS customer_name, u.phone AS customer_phone, u.card_number,
+                    o.status, o.final_total, o.note, o.approved_by, o.approved_at,
+                    COALESCE(o.procurement_status, 'بانتظار التوفير') AS procurement_status,
+                    o.procurement_note, o.procurement_updated_by, o.procurement_updated_at, o.created_at
+             FROM orders o
+             JOIN users u ON u.user_id = o.user_id
+             WHERE o.status = 'تم التجهيز'
+             ORDER BY CASE WHEN COALESCE(o.procurement_status, 'بانتظار التوفير') = 'بانتظار التوفير' THEN 1 ELSE 2 END,
+                      o.approved_at DESC NULLS LAST, o.created_at DESC`,
+          ),
+          queryAuditLogs(db, { role: 'PROCUREMENT' }),
+        ]);
+
+      const approvedOrderIds = approvedOrdersRes.rows.map((o) => o.id);
+      const itemsByOrder = new Map<string, unknown[]>();
+      if (approvedOrderIds.length > 0) {
+        const itemsRes = await db.query<{
+          id: number;
+          order_id: string;
+          product_id: string | null;
+          title: string;
+          color: string;
+          qty: number;
+          purchase_price: number;
+          unit_price: number;
+        }>(
+          `SELECT id, order_id, product_id, title, color, qty, purchase_price, unit_price
+           FROM order_items
+           WHERE order_id = ANY($1::text[])
+           ORDER BY id ASC`,
+          [approvedOrderIds],
+        );
+        for (const it of itemsRes.rows) {
+          const list = itemsByOrder.get(it.order_id) || [];
+          list.push(it);
+          itemsByOrder.set(it.order_id, list);
+        }
+      }
+
+      const approvedOrders = approvedOrdersRes.rows.map((o) => ({
+        ...o,
+        final_total: Number(o.final_total),
+        items: itemsByOrder.get(o.id) || [],
+      }));
 
       res.json({
         defaultProfitPercent: Number(settingsRes.rows[0]?.default_profit_percent ?? 10),
@@ -73,6 +136,8 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         systemColors: colorsRes.rows,
         missingRequests: missingRes.rows,
         products: productsRes.rows,
+        approvedOrders,
+        auditLogs,
       });
     } catch (err) {
       next(err);
@@ -98,15 +163,24 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
           parsed.data.defaultProfitPercent,
         ]);
 
+        let count = 0;
         if (parsed.data.applyToAll) {
           const factor = 1 + parsed.data.defaultProfitPercent / 100;
           const upd = await tx.query(
             'UPDATE products SET sell_price = ROUND(purchase_price * $1::numeric)::bigint WHERE COALESCE(is_deleted, FALSE) = FALSE',
             [factor],
           );
-          return upd.rowCount ?? 0;
+          count = upd.rowCount ?? 0;
         }
-        return 0;
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PROFIT_MARGIN_UPDATED',
+          actionLabel: 'تحديث هامش الربح الافتراضي',
+          entityType: 'SETTINGS',
+          entityId: 'system_settings',
+          details: `تعيين هامش الربح إلى ${parsed.data.defaultProfitPercent}%${parsed.data.applyToAll ? ` وتطبيقه على ${count} مادة` : ''}`,
+        });
+        return count;
       });
 
       res.json({
@@ -221,6 +295,15 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
             finalImageUrl,
           ],
         );
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PRODUCT_CREATED',
+          actionLabel: 'إضافة مادة جديدة للكتالوج',
+          entityType: 'PRODUCT',
+          entityId: id,
+          amount: parsed.data.sellPrice,
+          details: `إضافة المادة: ${parsed.data.title} (بيع ${formatIqd(parsed.data.sellPrice)})`,
+        });
         return inserted.rows[0];
       });
 
@@ -308,6 +391,16 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
             productId,
           ],
         );
+        const row = updated.rows[0] as { id: string; title: string; sell_price: number };
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PRODUCT_UPDATED',
+          actionLabel: 'تعديل مادة في الكتالوج',
+          entityType: 'product',
+          entityId: row.id,
+          amount: row.sell_price,
+          details: `${row.title} — سعر البيع ${formatIqd(row.sell_price)}`,
+        });
         return updated.rows[0];
       });
 
@@ -334,7 +427,129 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         return;
       }
 
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'PRODUCT_DELETED',
+        actionLabel: 'حذف مادة من الكتالوج',
+        entityType: 'PRODUCT',
+        entityId: productId,
+        details: `حذف المادة: ${deleted.rows[0].title}`,
+      });
+
       res.json({ ok: true, deletedProduct: deleted.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/orders/:id/procurement-status', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({
+          procurementStatus: z.enum(['تم التجهيز والاستلام', 'لم يتم التجهيز'], {
+            errorMap: () => ({ message: 'حالة المعالجة يجب أن تكون تم التجهيز والاستلام أو لم يتم التجهيز' }),
+          }),
+          reason: z.string().trim().max(1000).optional(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات المعالجة غير صالحة' });
+        return;
+      }
+
+      if (
+        parsed.data.procurementStatus === 'لم يتم التجهيز' &&
+        (!parsed.data.reason || parsed.data.reason.trim().length < 3)
+      ) {
+        res.status(400).json({ error: 'يرجى إدخال سبب عدم التجهيز (3 أحرف على الأقل)' });
+        return;
+      }
+
+      const orderId = req.params.id;
+      const result = await db.withTransaction(async (tx) => {
+        const orderRes = await tx.query<{
+          id: string;
+          user_id: string;
+          status: string;
+          final_total: number;
+          procurement_status: string | null;
+        }>(
+          'SELECT id, user_id, status, final_total, procurement_status FROM orders WHERE id = $1 FOR UPDATE',
+          [orderId],
+        );
+
+        const order = orderRes.rows[0];
+        if (!order) {
+          throw Object.assign(new Error('السلة غير موجودة'), { status: 404 });
+        }
+        if (order.status !== 'تم التجهيز') {
+          throw Object.assign(new Error('لم يتم الاعتماد النهائي لهذه السلة من الإداري بعد'), { status: 409 });
+        }
+
+        const actor = req.auth?.username || 'procurement';
+        const noteText =
+          parsed.data.procurementStatus === 'لم يتم التجهيز'
+            ? parsed.data.reason!.trim()
+            : parsed.data.reason?.trim() || null;
+
+        const upd = await tx.query(
+          `UPDATE orders
+           SET procurement_status = $1,
+               procurement_note = $2,
+               procurement_updated_by = $3,
+               procurement_updated_at = CURRENT_TIMESTAMP
+           WHERE id = $4
+           RETURNING id, user_id, status, final_total, procurement_status, procurement_note, procurement_updated_by, procurement_updated_at`,
+          [parsed.data.procurementStatus, noteText, actor, orderId],
+        );
+
+        if (parsed.data.procurementStatus === 'لم يتم التجهيز') {
+          await rescheduleInstallmentsOnOrderApprove(tx, order.user_id);
+        }
+
+        const isFulfilled = parsed.data.procurementStatus === 'تم التجهيز والاستلام';
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: isFulfilled ? 'BASKET_PROCUREMENT_RECEIVED' : 'BASKET_PROCUREMENT_REJECTED',
+          actionLabel: isFulfilled ? 'تأكيد تجهيز واستلام سلة مشتريات' : 'تعذر تجهيز سلة مشتريات',
+          entityType: 'ORDER',
+          entityId: orderId,
+          targetUserId: order.user_id,
+          amount: Number(order.final_total),
+          details: isFulfilled
+            ? `تم التجهيز والاستلام للسلة ${orderId}${noteText ? ` — ${noteText}` : ''}`
+            : `لم يتم تجهيز السلة ${orderId} — السبب: ${noteText}`,
+        });
+
+        await createNotification(tx, {
+          userId: order.user_id,
+          title: isFulfilled ? `اكتمل تجهيز واستلام السلة ${orderId}` : `إشعار بخصوص السلة ${orderId}: لم يتم التجهيز`,
+          message: isFulfilled
+            ? `تم تأكيد تجهيز واستلام كافة مواد السلة ${orderId} بنجاح.`
+            : `نعتذر، لم يتم تجهيز السلة رقم ${orderId}. السبب: ${noteText}. تم تحديث رصيدك المالي تلقائياً.`,
+          sendWhatsApp: true,
+        });
+
+        return upd.rows[0];
+      });
+
+      res.json({ order: result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/audit-logs', async (req, res, next) => {
+    try {
+      const logs = await queryAuditLogs(db, {
+        role: 'PROCUREMENT',
+        from: typeof req.query.from === 'string' ? req.query.from : undefined,
+        to: typeof req.query.to === 'string' ? req.query.to : undefined,
+        actionType: typeof req.query.actionType === 'string' ? req.query.actionType : undefined,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+      });
+      res.json({ logs });
     } catch (err) {
       next(err);
     }
@@ -438,6 +653,17 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
           title: `توفرت المادة المطلوبة: ${finalTitle}`,
           message: `يسرنا إعلامك بتوفر المادة التي طلبتها (${finalTitle}) وإضافتها إلى المتجر بسعر تقسيط ${formatIqd(parsed.data.sellPrice)}. يمكنك الآن إضافتها للسلة وإتمام الطلب.`,
           sendWhatsApp: true,
+        });
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'MISSING_ITEM_FULFILLED',
+          actionLabel: 'توفير مادة مفقودة وإضافتها للمتجر',
+          entityType: 'missing_request',
+          entityId: reqId,
+          targetUserId: miss.user_id,
+          amount: parsed.data.sellPrice,
+          details: `${finalTitle} (المنتج ${productId})`,
         });
 
         return { product: prodInsert.rows[0], missingRequest: missUpdate.rows[0] };
@@ -584,6 +810,16 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
           );
           importedCount++;
         }
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CATALOG_IMPORTED',
+          actionLabel: 'استيراد منتجات من ملف Excel',
+          entityType: 'product',
+          entityId: null,
+          amount: null,
+          details: `تم استيراد ${importedCount} منتج وتخطي ${skippedCount}`,
+        });
 
         return { importedCount, skippedCount, errors };
       });

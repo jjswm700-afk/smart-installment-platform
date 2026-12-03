@@ -143,9 +143,11 @@ export function createCustomerRouter(db: DbAdapter): Router {
         review_datetime: string | null;
         final_total: number;
         note: string | null;
+        procurement_status: string | null;
+        procurement_note: string | null;
         created_at: string;
       }>(
-        `SELECT id, status, review_datetime, final_total, note, created_at
+        `SELECT id, status, review_datetime, final_total, note, procurement_status, procurement_note, created_at
          FROM orders WHERE user_id = $1 ORDER BY created_at DESC`,
         [userId],
       );
@@ -366,7 +368,6 @@ export function createCustomerRouter(db: DbAdapter): Router {
         totalDebt: summary.totalDebt,
         totalPaid: summary.totalPaid,
         remainingBalance: summary.remainingBalance,
-        installmentPlan: summary.installmentPlan,
         payments: paymentsRes.rows,
       });
     } catch (err) {

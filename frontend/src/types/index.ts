@@ -45,7 +45,7 @@ export interface CartItem {
 export interface OrderItem {
   id: number;
   order_id: string;
-  product_id: string;
+  product_id: string | null;
   title: string;
   color: string;
   qty: number;
@@ -60,6 +60,12 @@ export interface Order {
   customer_phone?: string | null;
   card_number?: string;
   status: 'جديد' | 'قيد الإجراء' | 'تم التجهيز';
+  approved_by?: string | null;
+  approved_at?: string | null;
+  procurement_status?: 'بانتظار التوفير' | 'تم التجهيز والاستلام' | 'لم يتم التجهيز' | string | null;
+  procurement_note?: string | null;
+  procurement_updated_by?: string | null;
+  procurement_updated_at?: string | null;
   review_datetime: string | null;
   final_total: number;
   note: string | null;
@@ -173,4 +179,48 @@ export interface SystemSettings {
   cardLength: number;
   defaultProfitPercent: number;
   supervisorWhatsapp: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actor_id: string | null;
+  actor_username: string | null;
+  actor_name: string | null;
+  actor_role: string;
+  action_type: string;
+  action_label: string;
+  entity_type: string;
+  entity_id: string | null;
+  target_user_id: string | null;
+  amount: number | null;
+  details: string | null;
+  created_at: string;
+}
+
+export interface StaffAccountRow {
+  id: string;
+  username: string;
+  full_name: string | null;
+  role: Exclude<UserRole, 'CUSTOMER'>;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface StaffPerformanceReport {
+  staff: StaffAccountRow;
+  period: {
+    from: string | null;
+    to: string | null;
+  };
+  summary: {
+    totalActions: number;
+    totalHandledAmount: number;
+    rating: string;
+    breakdown: Array<{
+      actionLabel: string;
+      count: number;
+      totalAmount: number;
+    }>;
+  };
+  logs: AuditLogItem[];
 }

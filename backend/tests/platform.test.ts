@@ -633,13 +633,20 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     expect(approve2.body.installmentPlan.schedule).toHaveLength(10);
     expect(approve2.body.installmentPlan.schedule.every((r: { amount: number }) => r.amount === 120000)).toBe(true);
 
-    // Customer wallet shows the exact 10-month rescheduled plan
+    // Customer wallet hides installmentPlan details (Req #5) while Accountant ledger tracks the 120,000 monthly schedule
     const walletRes = await request(app)
       .get('/api/customer/wallet')
       .set('Authorization', `Bearer ${freshToken}`);
     expect(walletRes.status).toBe(200);
     expect(walletRes.body.remainingBalance).toBe(1200000);
-    expect(walletRes.body.installmentPlan.monthlyAmount).toBe(120000);
+    expect(walletRes.body.installmentPlan).toBeUndefined();
+
+    const accPlanCheck = await request(app)
+      .get('/api/accountant/dashboard')
+      .set('Authorization', `Bearer ${accountantToken}`);
+    expect(accPlanCheck.status).toBe(200);
+    const ledgerRow = accPlanCheck.body.usersLedger.find((u: { user_id: string }) => u.user_id === freshUserId);
+    expect(ledgerRow?.installmentPlan?.monthlyAmount).toBe(120000);
 
     // Non-accountant cannot modify installment plan or payment
     const forbidPlan = await request(app)
@@ -688,5 +695,180 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     expect(editPayRes.body.installmentPlan.schedule[0].status).toBe('مسدد');
     expect(editPayRes.body.installmentPlan.schedule[1].status).toBe('مسدد');
     expect(editPayRes.body.installmentPlan.schedule[2].status).toBe('مستحق');
+  });
+
+  it('supports Patch v2.0: supplier basket editing, procurement fulfillment workflow, audit logs, staff performance, and permanent customer deletion', async () => {
+    // 1. Issue a disposable test customer card
+    const cardRes = await request(app)
+      .post('/api/admin/cards')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ cardNumber: '660000006601', phone: '07706667788' });
+    expect(cardRes.status).toBe(201);
+    const custId = cardRes.body.card.user_id as string;
+
+    const custLogin = await request(app).post('/api/auth/customer-login').send({ cardNumber: '660000006601' });
+    const custToken = custLogin.body.token as string;
+    await request(app)
+      .put('/api/customer/profile')
+      .set('Authorization', `Bearer ${custToken}`)
+      .send({ fullName: 'مشتري تدقيق النسخة الثانية', phone: '07706667788' });
+
+    // 2. Supplier fetches catalog options and Customer places 2 baskets
+    const optsRes = await request(app)
+      .get('/api/supplier/catalog-options')
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(optsRes.status).toBe(200);
+    expect(optsRes.body.products.length).toBeGreaterThan(0);
+    const prod = optsRes.body.products[0];
+    const prodColor = Array.isArray(prod.colors) && prod.colors[0] ? prod.colors[0] : 'أسود';
+
+    const ordARes = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${custToken}`)
+      .send({ items: [{ productId: prod.id, color: prodColor, qty: 1 }] });
+    expect(ordARes.status).toBe(201);
+    const ordAId = ordARes.body.order.id as string;
+
+    // 3. Supplier edits basket contents (modifies qty + adds custom replacement item) -> recalculates final_total
+    const editBasketRes = await request(app)
+      .put(`/api/supplier/orders/${ordAId}/items`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({
+        items: [
+          {
+            productId: prod.id,
+            title: prod.title,
+            color: prodColor,
+            qty: 2,
+            unitPrice: 250000,
+            purchasePrice: 200000,
+          },
+          {
+            productId: null,
+            title: 'ملحق إضافي مخصص',
+            color: 'فضي',
+            qty: 1,
+            unitPrice: 100000,
+            purchasePrice: 80000,
+          },
+        ],
+        note: 'تم استبدال الكمية وإضافة ملحق مخصص',
+      });
+    expect(editBasketRes.status).toBe(200);
+    expect(editBasketRes.body.order.final_total).toBe(600000);
+    expect(editBasketRes.body.items).toHaveLength(2);
+
+    // 4. Supplier approves Basket A -> routes to Procurement with 'بانتظار التوفير'
+    const approveA = await request(app)
+      .post(`/api/supplier/orders/${ordAId}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(approveA.status).toBe(200);
+    expect(approveA.body.order.procurement_status).toBe('بانتظار التوفير');
+
+    // Editing basket after final approval must fail with 409
+    const editAfterApprove = await request(app)
+      .put(`/api/supplier/orders/${ordAId}/items`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({
+        items: [{ productId: null, title: 'ممنوع', color: 'أسود', qty: 1, unitPrice: 10000 }],
+      });
+    expect(editAfterApprove.status).toBe(409);
+
+    // Check customer wallet debt includes 600,000 initially
+    const walletBeforeReject = await request(app)
+      .get('/api/customer/wallet')
+      .set('Authorization', `Bearer ${custToken}`);
+    expect(walletBeforeReject.body.totalDebt).toBe(600000);
+
+    // 5. Procurement sees Basket A inside approvedOrders and rejects without reason -> 400
+    const procDash1 = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(procDash1.status).toBe(200);
+    expect(procDash1.body.approvedOrders.some((o: { id: string }) => o.id === ordAId)).toBe(true);
+
+    const rejectMissingReason = await request(app)
+      .post(`/api/procurement/orders/${ordAId}/procurement-status`)
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ procurementStatus: 'لم يتم التجهيز', reason: '' });
+    expect(rejectMissingReason.status).toBe(400);
+
+    // Procurement sets Basket A to 'لم يتم التجهيز' with mandatory reason -> excludes debt from wallet
+    const rejectOk = await request(app)
+      .post(`/api/procurement/orders/${ordAId}/procurement-status`)
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ procurementStatus: 'لم يتم التجهيز', reason: 'نفاد الكمية من المورد الرئيسي' });
+    expect(rejectOk.status).toBe(200);
+    expect(rejectOk.body.order.procurement_status).toBe('لم يتم التجهيز');
+
+    const walletAfterReject = await request(app)
+      .get('/api/customer/wallet')
+      .set('Authorization', `Bearer ${custToken}`);
+    expect(walletAfterReject.body.totalDebt).toBe(0);
+    expect(walletAfterReject.body.remainingBalance).toBe(0);
+
+    // Customer places Basket B -> Supplier approves -> Procurement marks 'تم التجهيز والاستلام'
+    const ordBRes = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${custToken}`)
+      .send({ items: [{ productId: prod.id, color: prodColor, qty: 1 }] });
+    const ordBId = ordBRes.body.order.id as string;
+
+    await request(app)
+      .post(`/api/supplier/orders/${ordBId}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+
+    const fulfillBasket = await request(app)
+      .post(`/api/procurement/orders/${ordBId}/procurement-status`)
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ procurementStatus: 'تم التجهيز والاستلام' });
+    expect(fulfillBasket.status).toBe(200);
+    expect(fulfillBasket.body.order.procurement_status).toBe('تم التجهيز والاستلام');
+
+    // 6. Verify Audit Logs & Admin Employee Performance Report endpoints
+    const [supLogs, procLogs, accLogs, admLogs] = await Promise.all([
+      request(app).get('/api/supplier/audit-logs').set('Authorization', `Bearer ${supplierToken}`),
+      request(app).get('/api/procurement/audit-logs').set('Authorization', `Bearer ${procurementToken}`),
+      request(app).get('/api/accountant/audit-logs').set('Authorization', `Bearer ${accountantToken}`),
+      request(app).get('/api/admin/audit-logs').set('Authorization', `Bearer ${adminToken}`),
+    ]);
+    expect(supLogs.status).toBe(200);
+    expect(supLogs.body.logs.some((l: { action_type: string }) => l.action_type === 'ORDER_ITEMS_UPDATED')).toBe(true);
+    expect(procLogs.status).toBe(200);
+    expect(
+      procLogs.body.logs.some((l: { action_type: string }) => l.action_type === 'BASKET_PROCUREMENT_REJECTED'),
+    ).toBe(true);
+    expect(
+      procLogs.body.logs.some((l: { action_type: string }) => l.action_type === 'BASKET_PROCUREMENT_RECEIVED'),
+    ).toBe(true);
+    expect(accLogs.status).toBe(200);
+    expect(admLogs.status).toBe(200);
+
+    const adminDash = await request(app).get('/api/admin/dashboard').set('Authorization', `Bearer ${adminToken}`);
+    const supStaff = adminDash.body.staffAccounts.find((s: { username: string }) => s.username === 'supplier');
+    expect(supStaff).toBeTruthy();
+
+    const perfRes = await request(app)
+      .get(`/api/admin/staff-performance?staffId=${encodeURIComponent(supStaff.id)}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(perfRes.status).toBe(200);
+    expect(perfRes.body.summary.totalActions).toBeGreaterThanOrEqual(2);
+    expect(perfRes.body.summary.rating).toBeTruthy();
+
+    // 7. Admin permanently deletes disposable customer & cascaded records
+    const delRes = await request(app)
+      .delete(`/api/admin/cards/${custId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.ok).toBe(true);
+
+    // Deleted customer can no longer log in
+    const deletedLogin = await request(app).post('/api/auth/customer-login').send({ cardNumber: '660000006601' });
+    expect([401, 404]).toContain(deletedLogin.status);
+
+    const logsAfterDel = await request(app).get('/api/admin/audit-logs').set('Authorization', `Bearer ${adminToken}`);
+    expect(
+      logsAfterDel.body.logs.some((l: { action_type: string }) => l.action_type === 'CUSTOMER_DELETED_PERMANENTLY'),
+    ).toBe(true);
   });
 });

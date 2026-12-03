@@ -55,6 +55,12 @@ CREATE TABLE IF NOT EXISTS orders (
   review_datetime VARCHAR(40) NULL,
   final_total BIGINT NOT NULL,
   note TEXT,
+  approved_by VARCHAR(80) NULL,
+  approved_at TIMESTAMP NULL,
+  procurement_status VARCHAR(40) NULL,
+  procurement_note TEXT NULL,
+  procurement_updated_by VARCHAR(80) NULL,
+  procurement_updated_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -149,14 +155,40 @@ CREATE TABLE IF NOT EXISTS system_colors (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 12. جدول سجل التدقيق الشامل لجميع المعاملات والإجراءات
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id VARCHAR(40) PRIMARY KEY,
+  actor_id VARCHAR(40) NULL,
+  actor_username VARCHAR(80) NULL,
+  actor_name VARCHAR(150) NULL,
+  actor_role VARCHAR(30) NOT NULL,
+  action_type VARCHAR(60) NOT NULL,
+  action_label VARCHAR(160) NOT NULL,
+  entity_type VARCHAR(40) NOT NULL,
+  entity_id VARCHAR(60) NULL,
+  target_user_id VARCHAR(40) NULL,
+  amount BIGINT NULL,
+  details TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 ALTER TABLE products ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_seq BIGINT NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS approved_by VARCHAR(80) NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS approved_at TIMESTAMP NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS procurement_status VARCHAR(40) NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS procurement_note TEXT NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS procurement_updated_by VARCHAR(80) NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS procurement_updated_at TIMESTAMP NULL;
 
 -- فهارس الأداء العالي لتعدد المستخدمين
 CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active, is_deleted);
 CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_orders_procurement_status ON orders(status, procurement_status);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_missing_requests_user ON missing_item_requests(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_username, actor_role, created_at DESC);

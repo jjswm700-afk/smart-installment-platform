@@ -13,6 +13,7 @@ import {
   type InstallmentPlanDbRow,
 } from '../services/installmentMath.js';
 import { createNotification } from '../services/whatsapp.js';
+import { queryAuditLogs, recordAuditLog } from '../services/auditLog.js';
 import { env } from '../config/env.js';
 
 const ALLOWED_PAYMENT_METHODS = ['دفع مباشر (نقداً)', 'الدفع بواسطة كي كارد (Qi Card)'] as const;
@@ -33,11 +34,13 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
              FROM order_items oi
              JOIN orders o ON o.id = oi.order_id
              WHERE o.status = 'تم التجهيز'
+               AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'
            ), 0)::bigint AS total_purchase_spent,
            COALESCE((
              SELECT SUM(o.final_total)::bigint
              FROM orders o
              WHERE o.status = 'تم التجهيز'
+               AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'
            ), 0)::bigint AS total_approved_sales`,
       ),
       db.query<{ total_collected: number }>('SELECT COALESCE(SUM(amount), 0)::bigint AS total_collected FROM payments'),
@@ -64,7 +67,10 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
     const [debtRes, paidRes, planRes] = await Promise.all([
       tx.query<{ total_debt: number }>(
         `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt
-         FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
+         FROM orders
+         WHERE user_id = $1
+           AND status = 'تم التجهيز'
+           AND COALESCE(procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'`,
         [user.user_id],
       ),
       tx.query<{ total_paid: number }>(
@@ -92,61 +98,63 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
 
   router.get('/dashboard', async (_req, res, next) => {
     try {
-      const [kpis, fundingRes, ledgerRes, plansRes, seqPaymentsRes, paymentsRes, notificationsRes] = await Promise.all([
-        getWalletSnapshot(),
-        db.query(
-          'SELECT id, amount, funding_date, note, created_at FROM wallet_funding ORDER BY funding_date DESC, created_at DESC',
-        ),
-        db.query<{
-          user_id: string;
-          card_number: string;
-          full_name: string | null;
-          phone: string | null;
-          is_active: boolean;
-          total_debt: number;
-          total_paid: number;
-          approved_orders_count: number;
-          payments_count: number;
-          latest_order_date: string | null;
-        }>(
-          `SELECT u.user_id,
-                  u.card_number,
-                  u.full_name,
-                  u.phone,
-                  u.is_active,
-                  COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز'), 0)::bigint AS total_debt,
-                  COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)::bigint AS total_paid,
-                  (SELECT COUNT(*)::int FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز') AS approved_orders_count,
-                  (SELECT COUNT(*)::int FROM payments p WHERE p.user_id = u.user_id) AS payments_count,
-                  (SELECT MAX(o.created_at)::text FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز') AS latest_order_date
-           FROM users u
-           ORDER BY (
-             COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز'), 0) -
-             COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)
-           ) DESC, u.user_id ASC`,
-        ),
-        db.query<InstallmentPlanDbRow>('SELECT * FROM installment_plans'),
-        db.query<{ user_id: string; plan_seq: number | null; total_seq_paid: number }>(
-          `SELECT user_id, plan_seq, COALESCE(SUM(amount), 0)::bigint AS total_seq_paid
-           FROM payments
-           GROUP BY user_id, plan_seq`,
-        ),
-        db.query(
-          `SELECT p.id, p.user_id, u.full_name AS customer_name, u.card_number, u.phone,
-                  p.amount, p.payment_date, p.method, p.receipt_image_url, p.note, p.plan_seq, p.created_at
-           FROM payments p
-           JOIN users u ON u.user_id = p.user_id
-           ORDER BY p.payment_date DESC, p.created_at DESC
-           LIMIT 100`,
-        ),
-        db.query(
-          `SELECT n.id, n.user_id, u.full_name AS customer_name, u.phone, n.title, n.message, n.sent_via_whatsapp, n.created_at
-           FROM notifications n
-           JOIN users u ON u.user_id = n.user_id
-           ORDER BY n.created_at DESC
-           LIMIT 50`,
-        ),
-      ]);
+      const [kpis, fundingRes, ledgerRes, plansRes, seqPaymentsRes, paymentsRes, notificationsRes, auditLogs] =
+        await Promise.all([
+          getWalletSnapshot(),
+          db.query(
+            'SELECT id, amount, funding_date, note, created_at FROM wallet_funding ORDER BY funding_date DESC, created_at DESC',
+          ),
+          db.query<{
+            user_id: string;
+            card_number: string;
+            full_name: string | null;
+            phone: string | null;
+            is_active: boolean;
+            total_debt: number;
+            total_paid: number;
+            approved_orders_count: number;
+            payments_count: number;
+            latest_order_date: string | null;
+          }>(
+            `SELECT u.user_id,
+                    u.card_number,
+                    u.full_name,
+                    u.phone,
+                    u.is_active,
+                    COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز' AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'), 0)::bigint AS total_debt,
+                    COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)::bigint AS total_paid,
+                    (SELECT COUNT(*)::int FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز' AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز') AS approved_orders_count,
+                    (SELECT COUNT(*)::int FROM payments p WHERE p.user_id = u.user_id) AS payments_count,
+                    (SELECT MAX(o.created_at)::text FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز' AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز') AS latest_order_date
+             FROM users u
+             ORDER BY (
+               COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز' AND COALESCE(o.procurement_status, 'بانتظار التوفير') <> 'لم يتم التجهيز'), 0) -
+               COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)
+             ) DESC, u.user_id ASC`,
+          ),
+          db.query<InstallmentPlanDbRow>('SELECT * FROM installment_plans'),
+          db.query<{ user_id: string; plan_seq: number | null; total_seq_paid: number }>(
+            `SELECT user_id, plan_seq, COALESCE(SUM(amount), 0)::bigint AS total_seq_paid
+             FROM payments
+             GROUP BY user_id, plan_seq`,
+          ),
+          db.query(
+            `SELECT p.id, p.user_id, u.full_name AS customer_name, u.card_number, u.phone,
+                    p.amount, p.payment_date, p.method, p.receipt_image_url, p.note, p.plan_seq, p.created_at
+             FROM payments p
+             JOIN users u ON u.user_id = p.user_id
+             ORDER BY p.payment_date DESC, p.created_at DESC
+             LIMIT 100`,
+          ),
+          db.query(
+            `SELECT n.id, n.user_id, u.full_name AS customer_name, u.phone, n.title, n.message, n.sent_via_whatsapp, n.created_at
+             FROM notifications n
+             JOIN users u ON u.user_id = n.user_id
+             ORDER BY n.created_at DESC
+             LIMIT 50`,
+          ),
+          queryAuditLogs(db, { role: 'ACCOUNTANT' }),
+        ]);
 
       const planByUser = new Map<string, InstallmentPlanDbRow>(plansRes.rows.map((r) => [r.user_id, r]));
       const seqPaidMap = new Map<string, number>();
@@ -185,6 +193,7 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
         usersLedger,
         recentPayments: paymentsRes.rows,
         recentNotifications: notificationsRes.rows,
+        auditLogs,
       });
     } catch (err) {
       next(err);
@@ -214,6 +223,15 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
            RETURNING id, amount, funding_date, note, created_at`,
           [id, parsed.data.amount, parsed.data.fundingDate, parsed.data.note || null],
         );
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CAPITAL_FUNDED',
+          actionLabel: 'تغذية رأس مال المحفظة الكلية',
+          entityType: 'FUNDING',
+          entityId: id,
+          amount: parsed.data.amount,
+          details: `تغذية المحفظة بمبلغ ${formatIqd(parsed.data.amount)} بتاريخ ${parsed.data.fundingDate}${parsed.data.note ? ` — ${parsed.data.note}` : ''}`,
+        });
         return row.rows[0];
       });
 
@@ -298,6 +316,17 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
           title: `إيصال تسديد قسط (${paymentId})`,
           message: `عزيزي ${user.full_name || user.user_id}، تم استلام دفعة قسط بقيمة ${formatIqd(parsed.data.amount)} (${parsed.data.method}) بتاريخ ${parsed.data.paymentDate}. المتبقي بذمتك: ${formatIqd(newRemaining)}.`,
           sendWhatsApp: true,
+        });
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PAYMENT_RECORDED',
+          actionLabel: 'تسجيل دفعة قسط جديدة',
+          entityType: 'PAYMENT',
+          entityId: paymentId,
+          targetUserId: user.user_id,
+          amount: parsed.data.amount,
+          details: `تسديد قسط ${formatIqd(parsed.data.amount)} (${parsed.data.method}) للمشتري ${user.full_name || user.user_id} بتاريخ ${parsed.data.paymentDate}`,
         });
 
         return {
@@ -395,6 +424,17 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
             existingPay.id,
           ],
         );
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PAYMENT_UPDATED',
+          actionLabel: 'تعديل دفعة قسط مسجلة',
+          entityType: 'PAYMENT',
+          entityId: existingPay.id,
+          targetUserId: existingPay.user_id,
+          amount: parsed.data.amount,
+          details: `تعديل الدفعة ${existingPay.id} من ${formatIqd(oldAmount)} إلى ${formatIqd(parsed.data.amount)} (${parsed.data.method})`,
+        });
 
         const summary = await getUserInstallmentSummary(tx, existingPay.user_id);
         return {
@@ -525,6 +565,17 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
           });
         }
 
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'INSTALLMENT_PLAN_UPDATED',
+          actionLabel: 'تعديل خطة الأقساط للمشتري',
+          entityType: 'installment_plan',
+          entityId: user.user_id,
+          targetUserId: user.user_id,
+          amount: summary.installmentPlan.monthlyAmount,
+          details: `القسط الشهري ${formatIqd(summary.installmentPlan.monthlyAmount)} (${summary.installmentPlan.monthlyPercent}%) لمدة ${summary.installmentPlan.monthsCount} أشهر`,
+        });
+
         return summary;
       });
 
@@ -591,10 +642,35 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
           });
         }
 
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'WHATSAPP_SENT',
+          actionLabel: parsed.data.target === 'ALL' ? 'إرسال تنبيه جماعي عبر واتساب' : 'إرسال تنبيه لمشتري عبر واتساب',
+          entityType: 'notification',
+          entityId: null,
+          targetUserId: parsed.data.target === 'SINGLE' ? parsed.data.userId ?? null : null,
+          details: `${parsed.data.title} (المستلمون: ${dispatches.length})`,
+        });
+
         return { sentCount: dispatches.length, dispatches };
       });
 
       res.status(201).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/audit-logs', async (req, res, next) => {
+    try {
+      const logs = await queryAuditLogs(db, {
+        role: 'ACCOUNTANT',
+        from: typeof req.query.from === 'string' ? req.query.from : undefined,
+        to: typeof req.query.to === 'string' ? req.query.to : undefined,
+        actionType: typeof req.query.actionType === 'string' ? req.query.actionType : undefined,
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+      });
+      res.json({ logs });
     } catch (err) {
       next(err);
     }

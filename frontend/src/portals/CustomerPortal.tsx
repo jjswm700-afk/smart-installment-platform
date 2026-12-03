@@ -22,13 +22,11 @@ import {
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ReceiptModal } from '../components/common/ReceiptModal';
-import { InstallmentScheduleTable } from '../components/common/InstallmentScheduleTable';
 import { apiRequest } from '../lib/api';
 import { formatDateEn, formatIqd, formatNumberEn, formatReviewDateTime } from '../lib/format';
 import type {
   CartItem,
   Category,
-  InstallmentPlanSummary,
   MissingItemRequest,
   NotificationItem,
   Order,
@@ -84,7 +82,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     totalDebt: number;
     totalPaid: number;
     remainingBalance: number;
-    installmentPlan?: InstallmentPlanSummary;
     payments: PaymentRecord[];
   }>({ totalDebt: 0, totalPaid: 0, remainingBalance: 0, payments: [] });
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -164,7 +161,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
           totalDebt: number;
           totalPaid: number;
           remainingBalance: number;
-          installmentPlan?: InstallmentPlanSummary;
           payments: PaymentRecord[];
         }>('/api/customer/wallet'),
         apiRequest<{ notifications: NotificationItem[] }>('/api/customer/notifications'),
@@ -339,7 +335,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
         </button>
       }
       tabs={[
-        { id: 'store', label: 'المتجر والكتالوج', icon: <ShoppingBag className="h-4 w-4" />, badge: products.length },
+        { id: 'store', label: 'المتجر والكتالوج', icon: <ShoppingBag className="h-4 w-4" /> },
         { id: 'cart', label: 'سلة الشراء', icon: <ShoppingCart className="h-4 w-4" />, badge: cartCount },
         { id: 'orders', label: 'طلباتي ومواعيد المراجعة', icon: <ClipboardList className="h-4 w-4" />, badge: orders.length },
         { id: 'missing', label: 'طلب مادة غير موجودة', icon: <PackagePlus className="h-4 w-4" /> },
@@ -386,8 +382,8 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 <Filter className="h-5 w-5 text-gold-500" />
                 <h2 className="text-base font-black text-navy-950">البحث والفلترة المتقدمة في الكتالوج</h2>
               </div>
-              <span className="rounded-full bg-navy-950 px-3 py-1 text-xs font-bold text-gold-400 num-en">
-                عرض كامل الكتالوج: {formatNumberEn(products.length)} مادة متوفرة
+              <span className="rounded-full bg-navy-950 px-3 py-1 text-xs font-bold text-gold-400">
+                كتالوج المواد المتاحة للتقسيط
               </span>
             </div>
 
@@ -721,12 +717,26 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                       {order.id}
                     </span>
                     <StatusBadge status={order.status} />
+                    {(order.procurement_status === 'تم التجهيز والاستلام' ||
+                      order.procurement_status === 'لم يتم التجهيز') && (
+                      <StatusBadge status={order.procurement_status} />
+                    )}
                     <span className="text-xs text-slate-500 num-en">تاريخ الطلب: {formatDateEn(order.created_at)}</span>
                   </div>
                   <div className="text-base font-black text-navy-950 num-en">
                     الإجمالي: {formatIqd(order.final_total)}
                   </div>
                 </div>
+
+                {order.procurement_status === 'لم يتم التجهيز' && (
+                  <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900">
+                    <AlertTriangle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="text-xs font-bold leading-relaxed">
+                      تعذر توفير هذه السلة من المشتريات
+                      {order.procurement_note ? `: ${order.procurement_note}` : '.'} وتم استبعاد قيمتها من ذمتك المالية.
+                    </div>
+                  </div>
+                )}
 
                 {order.status === 'قيد الإجراء' && order.review_datetime && (
                   <div className="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sky-900">
@@ -876,21 +886,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
             </div>
           </div>
 
-          {wallet.installmentPlan && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-base font-black text-navy-950">
-                    خطة وجدولة الأقساط الشهرية ({wallet.installmentPlan.monthsCount} أشهر — {wallet.installmentPlan.monthlyPercent}% شهرياً)
-                  </h3>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    يُعاد توزيع الرصيد الكلي المتبقي تلقائياً على 10 أشهر من تاريخ اعتماد أي سلة مشتريات جديدة.
-                  </p>
-                </div>
-              </div>
-              <InstallmentScheduleTable plan={wallet.installmentPlan} />
-            </div>
-          )}
+          {/* Monthly installment schedule hidden from customer view per Patch v2.0 */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="mb-4 text-base font-black text-navy-950">سجل الدفعات السابقة ووصولات التقسيط</h3>
