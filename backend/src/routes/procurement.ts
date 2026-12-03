@@ -61,6 +61,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN subcategories s ON s.id = p.subcategory_id
+           WHERE COALESCE(p.is_deleted, FALSE) = FALSE
            ORDER BY p.created_at DESC, p.id ASC`,
         ),
       ]);
@@ -100,7 +101,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         if (parsed.data.applyToAll) {
           const factor = 1 + parsed.data.defaultProfitPercent / 100;
           const upd = await tx.query(
-            'UPDATE products SET sell_price = ROUND(purchase_price * $1::numeric)::bigint',
+            'UPDATE products SET sell_price = ROUND(purchase_price * $1::numeric)::bigint WHERE COALESCE(is_deleted, FALSE) = FALSE',
             [factor],
           );
           return upd.rowCount ?? 0;
@@ -272,9 +273,10 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
       }
 
       const product = await db.withTransaction(async (tx) => {
-        const existingRes = await tx.query<{ image_url: string }>('SELECT image_url FROM products WHERE id = $1', [
-          productId,
-        ]);
+        const existingRes = await tx.query<{ image_url: string }>(
+          'SELECT image_url FROM products WHERE id = $1 AND COALESCE(is_deleted, FALSE) = FALSE',
+          [productId],
+        );
         if (existingRes.rows.length === 0) {
           throw Object.assign(new Error('المادة غير موجودة'), { status: 404 });
         }
@@ -312,6 +314,28 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
       res.json({ product });
     } catch (err) {
       cleanup();
+      next(err);
+    }
+  });
+
+  router.delete('/products/:id', async (req, res, next) => {
+    try {
+      const productId = req.params.id;
+      const deleted = await db.query<{ id: string; title: string }>(
+        `UPDATE products
+         SET is_deleted = TRUE, is_active = FALSE, deleted_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND COALESCE(is_deleted, FALSE) = FALSE
+         RETURNING id, title`,
+        [productId],
+      );
+
+      if (deleted.rows.length === 0) {
+        res.status(404).json({ error: 'المادة غير موجودة أو تم حذفها مسبقاً' });
+        return;
+      }
+
+      res.json({ ok: true, deletedProduct: deleted.rows[0] });
+    } catch (err) {
       next(err);
     }
   });

@@ -14,7 +14,7 @@ export const PrintWalletReport: React.FC<PrintWalletReportProps> = ({ kpis, user
     <div className="print-only p-6 font-cairo text-navy-950" dir="rtl">
       <div className="border-b-4 border-navy-950 pb-4 mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-black text-navy-950">منصة التقسيط الذكية — التقرير المالي الشامل</h1>
+          <h1 className="text-2xl font-black text-navy-950">المنصة الإلكترونية — التقرير المالي الشامل</h1>
           <p className="text-sm text-slate-600 mt-1">كشف محفظة الأقساط الكلية وأرصدة حاملي البطاقات</p>
         </div>
         <div className="text-left text-xs text-slate-600">

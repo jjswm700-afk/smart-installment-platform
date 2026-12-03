@@ -91,14 +91,25 @@ export function createApp(db: DbAdapter, options?: CreateAppOptions): express.Ex
 
   if (env.serveStaticDir && fs.existsSync(env.serveStaticDir)) {
     const staticRoot = path.resolve(env.serveStaticDir);
-    app.use('/assets', express.static(path.join(staticRoot, 'assets'), { maxAge: '30d', immutable: true }));
-    app.use(express.static(staticRoot));
+    const userRoot = fs.existsSync(path.join(staticRoot, 'user')) ? path.join(staticRoot, 'user') : staticRoot;
+    const staffRoot = fs.existsSync(path.join(staticRoot, 'staff')) ? path.join(staticRoot, 'staff') : null;
+
+    if (staffRoot) {
+      app.use('/staff/assets', express.static(path.join(staffRoot, 'assets'), { maxAge: '30d', immutable: true }));
+      app.use('/staff', express.static(staffRoot));
+      app.get(['/staff', '/staff/*'], (_req, res) => {
+        res.sendFile(path.join(staffRoot, 'index.html'));
+      });
+    }
+
+    app.use('/assets', express.static(path.join(userRoot, 'assets'), { maxAge: '30d', immutable: true }));
+    app.use(express.static(userRoot));
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
+      if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/') || req.path.startsWith('/staff')) {
         next();
         return;
       }
-      res.sendFile(path.join(staticRoot, 'index.html'));
+      res.sendFile(path.join(userRoot, 'index.html'));
     });
   }
 

@@ -469,4 +469,88 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
       .send({ username: 'updated_proc_staff', password: 'Updated@2026' });
     expect(disabledLogin.status).toBe(403);
   });
+
+  it('soft-deletes catalog products, hides them from customers, and preserves historical orders', async () => {
+    // Customer cannot delete products
+    const forbidDelete = await request(app)
+      .delete('/api/procurement/products/PRD-NONEXISTENT')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(forbidDelete.status).toBe(403);
+
+    // Procurement creates a disposable test product
+    const createProd = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', 'CAT-HOME')
+      .field('subcategoryId', 'SUB-COOKWARE')
+      .field('title', 'خلاط كهربائي للاختبار والحذف')
+      .field('purchasePrice', '50000')
+      .field('sellPrice', '60000')
+      .field('colors', JSON.stringify(['أبيض']))
+      .field('details', 'مادة مخصصة لاختبار الحذف الناعم')
+      .field('imageUrl', '/uploads/products/prod-001.jpg');
+    expect(createProd.status).toBe(201);
+    const createdProductId = createProd.body.product.id as string;
+
+    // Customer places an order using the product before deletion
+    const orderBeforeDelete = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({
+        items: [{ productId: createdProductId, color: 'أبيض', qty: 1 }],
+        note: 'طلب قبل حذف المادة',
+      });
+    expect(orderBeforeDelete.status).toBe(201);
+    const orderId = orderBeforeDelete.body.order.id as string;
+
+    // Procurement soft-deletes the product
+    const delRes = await request(app)
+      .delete(`/api/procurement/products/${createdProductId}`)
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.ok).toBe(true);
+    expect(delRes.body.deletedProduct.id).toBe(createdProductId);
+
+    // Repeating delete or editing deleted product returns 404
+    const delAgain = await request(app)
+      .delete(`/api/procurement/products/${createdProductId}`)
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(delAgain.status).toBe(404);
+
+    // Deleted product is hidden from customer catalog and procurement dashboard
+    const custCatalog = await request(app)
+      .get('/api/customer/catalog')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(custCatalog.status).toBe(200);
+    expect(custCatalog.body.products.some((p: { id: string }) => p.id === createdProductId)).toBe(false);
+
+    const procDash = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(procDash.status).toBe(200);
+    expect(procDash.body.products.some((p: { id: string }) => p.id === createdProductId)).toBe(false);
+
+    // Ordering the deleted product fails with 400
+    const orderAfterDelete = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({ items: [{ productId: createdProductId, color: 'أبيض', qty: 1 }] });
+    expect(orderAfterDelete.status).toBe(400);
+
+    // Historical order containing the deleted product remains intact in DB & customer history
+    const ordersList = await request(app)
+      .get('/api/customer/orders')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    const savedOrder = ordersList.body.orders.find((o: { id: string }) => o.id === orderId);
+    expect(savedOrder).toBeTruthy();
+    expect(savedOrder.items[0].product_id).toBe(createdProductId);
+
+    const dbRow = await db.query<{ is_deleted: boolean; is_active: boolean; deleted_at: string | null }>(
+      'SELECT is_deleted, is_active, deleted_at FROM products WHERE id = $1',
+      [createdProductId],
+    );
+    expect(dbRow.rows[0].is_deleted).toBe(true);
+    expect(dbRow.rows[0].is_active).toBe(false);
+    expect(dbRow.rows[0].deleted_at).toBeTruthy();
+  });
 });

@@ -4,8 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
+    "dev": "vite --mode user",
+    "dev:staff": "vite --mode staff",
+    "build": "tsc && vite build --mode user && vite build --mode staff",
+    "build:user": "tsc && vite build --mode user",
+    "build:staff": "tsc && vite build --mode staff",
     "preview": "vite preview"
   },
   "dependencies": {

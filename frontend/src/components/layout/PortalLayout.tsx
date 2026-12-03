@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bell, LogOut, ShieldCheck, CreditCard } from 'lucide-react';
+import { Bell, LogOut, CreditCard } from 'lucide-react';
 import type { Principal } from '../../types';
 
 interface NavTab {
@@ -12,6 +12,7 @@ interface NavTab {
 interface PortalLayoutProps {
   principal: Principal;
   roleTitle: string;
+  brandTitle?: string;
   tabs: NavTab[];
   activeTab: string;
   onTabChange: (tabId: string) => void;
@@ -25,6 +26,9 @@ interface PortalLayoutProps {
 export const PortalLayout: React.FC<PortalLayoutProps> = ({
   principal,
   roleTitle,
+  brandTitle = typeof __APP_EDITION__ !== 'undefined' && __APP_EDITION__ === 'staff'
+    ? 'المنصة الإلكترونية - إدارة'
+    : 'المنصة الإلكترونية',
   tabs,
   activeTab,
   onTabChange,
@@ -40,12 +44,14 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
       <header className="sticky top-0 z-30 border-b border-gold-500/25 bg-navy-950 text-white shadow-lg">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-gold-400 to-gold-500 text-navy-950 shadow-md">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}logo.png`}
+              alt={brandTitle}
+              className="h-11 w-11 rounded-full bg-white p-0.5 object-contain shadow-md border border-gold-400/50"
+            />
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-extrabold tracking-tight text-white">منصة التقسيط الذكية</h1>
+                <h1 className="text-lg font-extrabold tracking-tight text-white">{brandTitle}</h1>
                 <span className="rounded-full bg-gold-500/20 px-2.5 py-0.5 text-[11px] font-bold text-gold-400 border border-gold-400/30">
                   {roleTitle}
                 </span>

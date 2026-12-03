@@ -29,6 +29,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -49,11 +50,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var progressBar: ProgressBar
+    private lateinit var splashOverlay: LinearLayout
     private lateinit var serverSetupOverlay: ScrollView
     private lateinit var etServerUrl: EditText
     private lateinit var tvConnectionStatus: TextView
     private lateinit var btnConnectServer: Button
     private lateinit var btnCloseSetup: Button
+    private var splashDismissed = false
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraPhotoUri: Uri? = null
@@ -102,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         webView = findViewById(R.id.webView)
         swipeRefresh = findViewById(R.id.swipeRefresh)
         progressBar = findViewById(R.id.progressBar)
+        splashOverlay = findViewById(R.id.splashOverlay)
         serverSetupOverlay = findViewById(R.id.serverSetupOverlay)
         etServerUrl = findViewById(R.id.etServerUrl)
         tvConnectionStatus = findViewById(R.id.tvConnectionStatus)
@@ -139,9 +143,24 @@ class MainActivity : AppCompatActivity() {
 
         val defaultCloudUrl = "https://smart-installment-app-production.up.railway.app"
         val savedUrl = prefs.getString("server_url", null)
-        val initialUrl = if (savedUrl.isNullOrBlank()) defaultCloudUrl else savedUrl
-        etServerUrl.setText(initialUrl)
-        loadPlatformUrl(initialUrl)
+        val initialBaseUrl = normalizeBaseUrl(if (savedUrl.isNullOrBlank()) defaultCloudUrl else savedUrl)
+        etServerUrl.setText(initialBaseUrl)
+        splashOverlay.postDelayed({ hideSplash() }, 3500)
+        loadPlatformUrl(buildEntryUrl(initialBaseUrl))
+    }
+
+    private fun hideSplash() {
+        if (splashDismissed) return
+        splashDismissed = true
+        splashOverlay.animate()
+            .alpha(0f)
+            .setDuration(250)
+            .withEndAction { splashOverlay.visibility = View.GONE }
+            .start()
+    }
+
+    private fun buildEntryUrl(baseUrl: String): String {
+        return "${normalizeBaseUrl(baseUrl)}${BuildConfig.ENTRY_PATH}"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -168,7 +187,8 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
+                val uri = request?.url ?: return false
+                val url = uri.toString()
                 if (url.startsWith("whatsapp://") ||
                     url.startsWith("https://wa.me/") ||
                     url.startsWith("https://api.whatsapp.com/") ||
@@ -176,10 +196,15 @@ class MainActivity : AppCompatActivity() {
                     url.startsWith("mailto:")
                 ) {
                     try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
                     } catch (_: Exception) {
                         Toast.makeText(this@MainActivity, "التطبيق المطلوب غير مثبت على الجهاز", Toast.LENGTH_SHORT).show()
                     }
+                    return true
+                }
+                val path = uri.path ?: ""
+                if (BuildConfig.APP_EDITION == "user" && path.startsWith("/staff")) {
+                    Toast.makeText(this@MainActivity, "هذا الإصدار مخصص للمستخدمين فقط", Toast.LENGTH_SHORT).show()
                     return true
                 }
                 return false
@@ -189,6 +214,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageFinished(view, url)
                 swipeRefresh.isRefreshing = false
                 progressBar.visibility = View.GONE
+                hideSplash()
                 CookieManager.getInstance().flush()
                 injectAndroidJsBridges()
             }
@@ -201,6 +227,7 @@ class MainActivity : AppCompatActivity() {
                 if (request?.isForMainFrame == true) {
                     swipeRefresh.isRefreshing = false
                     progressBar.visibility = View.GONE
+                    hideSplash()
                     val desc = error?.description?.toString() ?: "تعذر الوصول إلى الخادم"
                     showServerSetup(
                         allowClose = true,
@@ -356,6 +383,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun normalizeBaseUrl(raw: String): String {
         var u = raw.trim().trimEnd('/')
+        if (u.endsWith("/staff")) {
+            u = u.removeSuffix("/staff").trimEnd('/')
+        }
         if (!u.startsWith("http://") && !u.startsWith("https://")) {
             u = "http://$u"
         }
@@ -397,7 +427,7 @@ class MainActivity : AppCompatActivity() {
                 if (reachable) {
                     prefs.edit().putString("server_url", baseUrl).apply()
                     serverSetupOverlay.visibility = View.GONE
-                    loadPlatformUrl(baseUrl)
+                    loadPlatformUrl(buildEntryUrl(baseUrl))
                 } else {
                     tvConnectionStatus.visibility = View.VISIBLE
                     tvConnectionStatus.text = "فشل الاتصال بـ $baseUrl ($errMsg). تأكد من تشغيل السيرفر وفتح المنفذ."
@@ -416,9 +446,10 @@ class MainActivity : AppCompatActivity() {
         fun printCurrentPage() {
             runOnUiThread {
                 val printManager = getSystemService(Context.PRINT_SERVICE) as PrintManager
+                val appTitle = getString(R.string.app_name)
                 val adapter = webView.createPrintDocumentAdapter("تقرير_محفظة_الأقساط")
                 printManager.print(
-                    "تقرير منصة التقسيط الذكية",
+                    "تقرير $appTitle",
                     adapter,
                     PrintAttributes.Builder().build()
                 )

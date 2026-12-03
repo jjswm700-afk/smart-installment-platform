@@ -54,7 +54,7 @@ export function createCustomerRouter(db: DbAdapter): Router {
       const minPriceRaw = typeof req.query.minPrice === 'string' && req.query.minPrice !== '' ? Number(req.query.minPrice) : null;
       const maxPriceRaw = typeof req.query.maxPrice === 'string' && req.query.maxPrice !== '' ? Number(req.query.maxPrice) : null;
 
-      const conditions: string[] = ['p.is_active = TRUE'];
+      const conditions: string[] = ['p.is_active = TRUE', 'COALESCE(p.is_deleted, FALSE) = FALSE'];
       const params: unknown[] = [];
 
       if (search) {
@@ -228,9 +228,11 @@ export function createCustomerRouter(db: DbAdapter): Router {
           sell_price: number;
           colors: string[];
           is_active: boolean;
-        }>('SELECT id, title, purchase_price, sell_price, colors, is_active FROM products WHERE id = ANY($1::text[])', [
-          productIds,
-        ]);
+          is_deleted: boolean;
+        }>(
+          'SELECT id, title, purchase_price, sell_price, colors, is_active, COALESCE(is_deleted, FALSE) AS is_deleted FROM products WHERE id = ANY($1::text[])',
+          [productIds],
+        );
 
         const prodMap = new Map(prodRes.rows.map((p) => [p.id, p]));
         let finalTotal = 0;
@@ -246,7 +248,7 @@ export function createCustomerRouter(db: DbAdapter): Router {
 
         for (const reqItem of parsed.data.items) {
           const prod = prodMap.get(reqItem.productId);
-          if (!prod || !prod.is_active) {
+          if (!prod || !prod.is_active || prod.is_deleted) {
             throw Object.assign(new Error('إحدى المواد المختارة غير متوفرة حالياً'), { status: 400 });
           }
           const availableColors = Array.isArray(prod.colors) ? prod.colors : [];

@@ -8,11 +8,37 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "iq.smartinstallment.app"
+        applicationId = "com.platform.electronic.user"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "2.0.0"
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "edition"
+    productFlavors {
+        create("user") {
+            dimension = "edition"
+            applicationId = "com.platform.electronic.user"
+            resValue("string", "app_name", "المنصة الإلكترونية")
+            resValue("string", "setup_description", "أدخل رابط سيرفر المنصة الإلكترونية للوصول إلى الكتالوج ومحفظة الأقساط.")
+            resValue("string", "splash_subtitle", "نسخة المستفيدين — الشراء والتقسيط الإلكتروني")
+            buildConfigField("String", "APP_EDITION", "\"user\"")
+            buildConfigField("String", "ENTRY_PATH", "\"\"")
+        }
+        create("staff") {
+            dimension = "edition"
+            applicationId = "com.platform.electronic.staff"
+            resValue("string", "app_name", "المنصة الإلكترونية - إدارة")
+            resValue("string", "setup_description", "أدخل رابط سيرفر المنصة الإلكترونية للدخول إلى بوابة الإدارة والموظفين المخوّلين.")
+            resValue("string", "splash_subtitle", "إصدار الإدارة والموظفين المخوّلين")
+            buildConfigField("String", "APP_EDITION", "\"staff\"")
+            buildConfigField("String", "ENTRY_PATH", "\"/staff\"")
+        }
     }
 
     signingConfigs {

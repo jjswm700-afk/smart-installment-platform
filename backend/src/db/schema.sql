@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS products (
   details TEXT,
   image_url TEXT NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  deleted_at TIMESTAMP NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -130,8 +132,11 @@ CREATE TABLE IF NOT EXISTS system_colors (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE products ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL;
+
 -- فهارس الأداء العالي لتعدد المستخدمين
-CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active, is_deleted);
 CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);
