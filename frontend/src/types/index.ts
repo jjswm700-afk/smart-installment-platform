@@ -120,6 +120,35 @@ export interface WalletKpis {
   totalCurrentProfit: number;
 }
 
+export type InstallmentStatus = 'مسدد' | 'مدفوع جزئياً' | 'متأخر' | 'مستحق';
+
+export interface InstallmentRow {
+  index: number;
+  dueDate: string;
+  amount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  status: InstallmentStatus;
+}
+
+export interface InstallmentPlanSummary {
+  planSeq: number;
+  monthsCount: number;
+  monthlyPercent: number;
+  monthlyAmount: number;
+  nextDueAmount: number;
+  nextDueDate: string | null;
+  scheduledTotal: number;
+  paidAtScheduleStart: number;
+  paidSinceScheduleStart: number;
+  remainingBalance: number;
+  startDate: string;
+  firstDueDate: string;
+  isCustomOverride: boolean;
+  note: string | null;
+  schedule: InstallmentRow[];
+}
+
 export interface UserLedgerRow {
   user_id: string;
   card_number: string;
@@ -132,6 +161,7 @@ export interface UserLedgerRow {
   approved_orders_count?: number;
   payments_count?: number;
   created_at?: string;
+  installmentPlan?: InstallmentPlanSummary;
 }
 
 export interface SystemColor {

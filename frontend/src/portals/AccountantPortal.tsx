@@ -12,14 +12,23 @@ import {
   ExternalLink,
   X,
   Banknote,
+  CalendarClock,
+  Pencil,
 } from 'lucide-react';
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { ImagePickerControl } from '../components/common/ImagePickerControl';
 import { ReceiptModal } from '../components/common/ReceiptModal';
 import { PrintWalletReport } from '../components/common/PrintWalletReport';
+import { InstallmentScheduleTable } from '../components/common/InstallmentScheduleTable';
 import { apiRequest } from '../lib/api';
-import { formatDateEn, formatIqd } from '../lib/format';
-import type { NotificationItem, PaymentRecord, Principal, UserLedgerRow, WalletKpis } from '../types';
+import { formatDateEn, formatIqd, formatNumberEn } from '../lib/format';
+import type {
+  NotificationItem,
+  PaymentRecord,
+  Principal,
+  UserLedgerRow,
+  WalletKpis,
+} from '../types';
 
 interface AccountantPortalProps {
   principal: Principal;
@@ -85,11 +94,138 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
 
   // Receipt modal
   const [viewReceipt, setViewReceipt] = useState<PaymentRecord | null>(null);
+
+  // Installment schedule view & edit modal
+  const [planModalUser, setPlanModalUser] = useState<UserLedgerRow | null>(null);
+  const [planEditMode, setPlanEditMode] = useState<'months' | 'percent' | 'amount'>('months');
+  const [planMonthsCount, setPlanMonthsCount] = useState('10');
+  const [planMonthlyPercent, setPlanMonthlyPercent] = useState('10');
+  const [planCustomAmount, setPlanCustomAmount] = useState('');
+  const [planFirstDueDate, setPlanFirstDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [planRebaseline, setPlanRebaseline] = useState(true);
+  const [planNote, setPlanNote] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
+
+  // Edit recorded payment modal
+  const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(null);
+  const [editPayAmount, setEditPayAmount] = useState('');
+  const [editPayDate, setEditPayDate] = useState('');
+  const [editPayMethod, setEditPayMethod] = useState<'دفع مباشر (نقداً)' | 'الدفع بواسطة كي كارد (Qi Card)'>(
+    'دفع مباشر (نقداً)',
+  );
+  const [editPayNote, setEditPayNote] = useState('');
+  const [editPayReceiptFile, setEditPayReceiptFile] = useState<File | null>(null);
+  const [editPayReceiptPreview, setEditPayReceiptPreview] = useState<string | null>(null);
+  const [savingPaymentEdit, setSavingPaymentEdit] = useState(false);
+
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   function showToast(type: 'ok' | 'err', text: string) {
     setToast({ type, text });
     setTimeout(() => setToast(null), 5000);
+  }
+
+  function getSuggestedPayAmount(user: UserLedgerRow | null | undefined): string {
+    if (!user || user.remaining_balance <= 0) return '';
+    const due = user.installmentPlan?.nextDueAmount ?? 0;
+    return String(due > 0 ? Math.min(due, user.remaining_balance) : user.remaining_balance);
+  }
+
+  function openPlanModal(user: UserLedgerRow) {
+    setPlanModalUser(user);
+    const plan = user.installmentPlan;
+    setPlanEditMode('months');
+    setPlanMonthsCount(String(plan?.monthsCount ?? 10));
+    setPlanMonthlyPercent(String(plan?.monthlyPercent ?? 10));
+    setPlanCustomAmount(plan?.monthlyAmount ? String(plan.monthlyAmount) : '');
+    setPlanFirstDueDate(plan?.firstDueDate || new Date().toISOString().slice(0, 10));
+    setPlanRebaseline(true);
+    setPlanNote(plan?.note || '');
+  }
+
+  function openEditPaymentModal(p: PaymentRecord) {
+    setEditingPayment(p);
+    setEditPayAmount(String(p.amount));
+    setEditPayDate(p.payment_date.slice(0, 10));
+    setEditPayMethod(
+      p.method === 'الدفع بواسطة كي كارد (Qi Card)' ? 'الدفع بواسطة كي كارد (Qi Card)' : 'دفع مباشر (نقداً)',
+    );
+    setEditPayNote(p.note || '');
+    setEditPayReceiptFile(null);
+    if (editPayReceiptPreview) URL.revokeObjectURL(editPayReceiptPreview);
+    setEditPayReceiptPreview(null);
+  }
+
+  async function handleSaveInstallmentPlan(e: React.FormEvent) {
+    e.preventDefault();
+    if (!planModalUser) return;
+    setSavingPlan(true);
+    try {
+      const payload: Record<string, unknown> = {
+        editMode: planEditMode,
+        firstDueDate: planFirstDueDate,
+        rebaselineRemaining: planRebaseline,
+        note: planNote.trim() || null,
+      };
+      if (planEditMode === 'months') {
+        payload.monthsCount = Math.round(Number(planMonthsCount));
+      } else if (planEditMode === 'percent') {
+        payload.monthlyPercent = Number(planMonthlyPercent);
+      } else {
+        payload.customMonthlyAmount = Math.round(Number(planCustomAmount));
+      }
+
+      await apiRequest(`/api/accountant/installment-plans/${planModalUser.user_id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+
+      const targetId = planModalUser.user_id;
+      await loadDashboard();
+      setPlanModalUser(null);
+      showToast('ok', `تم تحديث خطة وجدولة أقساط المستفيد (${targetId}) بنجاح`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'تعذر تحديث خطة الأقساط');
+    } finally {
+      setSavingPlan(false);
+    }
+  }
+
+  async function handleSaveEditedPayment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPayment) return;
+    const amt = Math.round(Number(editPayAmount));
+    if (!Number.isFinite(amt) || amt <= 0) {
+      showToast('err', 'مبلغ الدفعة يجب أن يكون أكبر من صفر');
+      return;
+    }
+    setSavingPaymentEdit(true);
+    try {
+      const fd = new FormData();
+      fd.append('amount', String(amt));
+      fd.append('paymentDate', editPayDate);
+      fd.append('method', editPayMethod);
+      fd.append('note', editPayNote.trim());
+      if (editPayReceiptFile) {
+        fd.append('receipt', editPayReceiptFile);
+      }
+
+      await apiRequest(`/api/accountant/payments/${editingPayment.id}`, {
+        method: 'PATCH',
+        body: fd,
+      });
+
+      if (editPayReceiptPreview) URL.revokeObjectURL(editPayReceiptPreview);
+      setEditPayReceiptPreview(null);
+      setEditPayReceiptFile(null);
+      setEditingPayment(null);
+      await loadDashboard();
+      showToast('ok', `تم تعديل الدفعة ${editingPayment.id} وتحديث جدول الأقساط بنجاح`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'تعذر تعديل الدفعة');
+    } finally {
+      setSavingPaymentEdit(false);
+    }
   }
 
   async function loadDashboard() {
@@ -109,6 +245,7 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
       if (!payUserId && data.usersLedger.length > 0) {
         const firstWithDebt = data.usersLedger.find((u) => u.remaining_balance > 0) || data.usersLedger[0];
         setPayUserId(firstWithDebt.user_id);
+        setPayAmount(getSuggestedPayAmount(firstWithDebt));
         setWaUserId(firstWithDebt.user_id);
       }
     } catch (err) {
@@ -363,42 +500,79 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                     <tr className="border-b border-slate-200 bg-navy-950 text-white">
                       <th className="p-3 text-right font-bold">المعرف</th>
                       <th className="p-3 text-right font-bold">المشتري</th>
-                      <th className="p-3 text-right font-bold">المدين</th>
-                      <th className="p-3 text-right font-bold">المسدد</th>
+                      <th className="p-3 text-right font-bold">المدين / المسدد</th>
                       <th className="p-3 text-right font-bold">المتبقي بذمته</th>
-                      <th className="p-3 text-right font-bold">إجراء</th>
+                      <th className="p-3 text-right font-bold">القسط الشهري والجدول</th>
+                      <th className="p-3 text-right font-bold">إجراءات</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredUsers.map((u) => (
-                      <tr key={u.user_id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-3 font-black text-navy-950 num-en">{u.user_id}</td>
-                        <td className="p-3">
-                          <div className="font-bold text-navy-950">{u.full_name || 'لم يُحدَّث بعد'}</div>
-                          <div className="text-[11px] text-slate-500 num-en">
-                            {u.card_number} {u.phone ? `• ${u.phone}` : ''}
-                          </div>
-                        </td>
-                        <td className="p-3 font-bold num-en">{formatIqd(u.total_debt)}</td>
-                        <td className="p-3 font-bold text-emerald-700 num-en">{formatIqd(u.total_paid)}</td>
-                        <td className="p-3 font-black text-rose-700 num-en">{formatIqd(u.remaining_balance)}</td>
-                        <td className="p-3">
-                          <button
-                            type="button"
-                            disabled={u.remaining_balance <= 0}
-                            onClick={() => {
-                              setPayUserId(u.user_id);
-                              setPayAmount(String(u.remaining_balance));
-                              paymentFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                            }}
-                            className="inline-flex items-center gap-1 rounded-lg bg-gold-500 px-3 py-1.5 text-[11px] font-black text-navy-950 hover:bg-gold-400 disabled:opacity-40"
-                          >
-                            <Banknote className="h-3.5 w-3.5" />
-                            تسديد قسط
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredUsers.map((u) => {
+                      const plan = u.installmentPlan;
+                      return (
+                        <tr key={u.user_id} className="border-b border-slate-100 hover:bg-slate-50">
+                          <td className="p-3 font-black text-navy-950 num-en">{u.user_id}</td>
+                          <td className="p-3">
+                            <div className="font-bold text-navy-950">{u.full_name || 'لم يُحدَّث بعد'}</div>
+                            <div className="text-[11px] text-slate-500 num-en">
+                              {u.card_number} {u.phone ? `• ${u.phone}` : ''}
+                            </div>
+                          </td>
+                          <td className="p-3 num-en">
+                            <div className="font-bold text-navy-950">{formatIqd(u.total_debt)}</div>
+                            <div className="text-[11px] font-bold text-emerald-700">مسدد: {formatIqd(u.total_paid)}</div>
+                          </td>
+                          <td className="p-3 font-black text-rose-700 num-en">{formatIqd(u.remaining_balance)}</td>
+                          <td className="p-3">
+                            {plan && u.remaining_balance > 0 ? (
+                              <div className="space-y-0.5">
+                                <div className="font-black text-navy-950 num-en">
+                                  {formatIqd(plan.monthlyAmount)}{' '}
+                                  <span className="text-[10px] font-bold text-slate-500">
+                                    / شهر ({plan.monthlyPercent}%)
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  <span className="num-en font-bold">{plan.monthsCount}</span> أشهر • القادم:{' '}
+                                  <span className="num-en font-bold">
+                                    {plan.nextDueDate ? formatDateEn(plan.nextDueDate) : '—'}
+                                  </span>
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                {u.total_debt > 0 ? 'مكتمل السداد' : 'لا توجد مشتريات'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={u.remaining_balance <= 0}
+                                onClick={() => {
+                                  setPayUserId(u.user_id);
+                                  setPayAmount(getSuggestedPayAmount(u));
+                                  paymentFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-gold-500 px-3 py-1.5 text-[11px] font-black text-navy-950 hover:bg-gold-400 disabled:opacity-40"
+                              >
+                                <Banknote className="h-3.5 w-3.5" />
+                                تسديد قسط
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openPlanModal(u)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-navy-200 bg-navy-50 px-2.5 py-1.5 text-[11px] font-bold text-navy-950 hover:bg-navy-100"
+                              >
+                                <CalendarClock className="h-3.5 w-3.5" />
+                                الجدول والتعديل
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -421,7 +595,12 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                 <label className="block text-xs font-bold text-navy-950 mb-1">اختيار المستفيد (User_ID) *</label>
                 <select
                   value={payUserId}
-                  onChange={(e) => setPayUserId(e.target.value)}
+                  onChange={(e) => {
+                    const uid = e.target.value;
+                    setPayUserId(uid);
+                    const found = usersLedger.find((item) => item.user_id === uid);
+                    setPayAmount(getSuggestedPayAmount(found));
+                  }}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold"
                   required
                 >
@@ -432,21 +611,63 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                   ))}
                 </select>
                 {selectedPayUser && (
-                  <div className="mt-1.5 rounded-lg bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700">
-                    الذمة المتبقية الحالية: <span className="num-en">{formatIqd(selectedPayUser.remaining_balance)}</span>
+                  <div className="mt-1.5 space-y-1 rounded-lg bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700">
+                    <div>
+                      الذمة المتبقية الحالية: <span className="num-en">{formatIqd(selectedPayUser.remaining_balance)}</span>
+                    </div>
+                    {selectedPayUser.installmentPlan && selectedPayUser.remaining_balance > 0 && (
+                      <div className="text-navy-900">
+                        القسط الشهري ({selectedPayUser.installmentPlan.monthlyPercent}%):{' '}
+                        <span className="num-en font-black">
+                          {formatIqd(selectedPayUser.installmentPlan.monthlyAmount)}
+                        </span>{' '}
+                        ({selectedPayUser.installmentPlan.monthsCount} أشهر)
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-navy-950 mb-1">المبلغ المسدد (د.ع) *</label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-1">
+                  <label className="block text-xs font-bold text-navy-950">المبلغ المسدد (د.ع) *</label>
+                  {selectedPayUser && selectedPayUser.remaining_balance > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {selectedPayUser.installmentPlan && selectedPayUser.installmentPlan.nextDueAmount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPayAmount(
+                              String(
+                                Math.min(
+                                  selectedPayUser.installmentPlan!.nextDueAmount,
+                                  selectedPayUser.remaining_balance,
+                                ),
+                              ),
+                            )
+                          }
+                          className="rounded-md bg-navy-950 px-2 py-0.5 text-[10px] font-bold text-gold-400 hover:bg-navy-900"
+                        >
+                          قسط مستحق ({formatIqd(selectedPayUser.installmentPlan.nextDueAmount)})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setPayAmount(String(selectedPayUser.remaining_balance))}
+                        className="rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 hover:bg-slate-200"
+                      >
+                        كامل المتبقي
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <input
                   type="number"
                   dir="ltr"
                   min={1}
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
-                  placeholder="مثال: 250000"
+                  placeholder="مثال: 120000"
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-black num-en"
                   required
                 />
@@ -549,14 +770,24 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                         <td className="p-3 font-semibold">{p.method}</td>
                         <td className="p-3 text-slate-600">{p.note || '—'}</td>
                         <td className="p-3">
-                          <button
-                            type="button"
-                            onClick={() => setViewReceipt(p)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-3 py-1.5 text-xs font-bold text-gold-400 hover:bg-navy-900"
-                          >
-                            <Receipt className="h-3.5 w-3.5" />
-                            عرض الوصل
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setViewReceipt(p)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-3 py-1.5 text-xs font-bold text-gold-400 hover:bg-navy-900"
+                            >
+                              <Receipt className="h-3.5 w-3.5" />
+                              عرض الوصل
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditPaymentModal(p)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-navy-200 bg-navy-50 px-2.5 py-1.5 text-xs font-bold text-navy-900 hover:bg-navy-100"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              تعديل الدفعة
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -783,6 +1014,322 @@ export const AccountantPortal: React.FC<AccountantPortalProps> = ({ principal, o
                     className="rounded-xl bg-gradient-to-l from-gold-400 to-gold-500 px-5 py-2 text-xs font-black text-navy-950"
                   >
                     {submittingFunding ? 'جاري الحفظ...' : 'إضافة للمحفظة الكلية'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {planModalUser && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-modal-title"
+          >
+            <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+              <div className="sticky top-0 z-10 flex items-center justify-between bg-navy-950 px-5 py-3.5 text-white">
+                <div>
+                  <h3 id="plan-modal-title" className="text-sm font-black">
+                    جدول الأقساط وتعديل الخطة — {planModalUser.full_name || planModalUser.user_id} (
+                    <span className="num-en">{planModalUser.user_id}</span>)
+                  </h3>
+                  <p className="text-[11px] text-gold-400">
+                    الرصيد المتبقي الحالي: <span className="num-en font-bold">{formatIqd(planModalUser.remaining_balance)}</span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !savingPlan && setPlanModalUser(null)}
+                  className="rounded-lg p-1 text-slate-300 hover:bg-navy-800 hover:text-white"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-6">
+                {planModalUser.installmentPlan && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-black text-navy-950">الجدول الحالي للاستحقاقات الشهرية</h4>
+                    <InstallmentScheduleTable plan={planModalUser.installmentPlan} compact />
+                  </div>
+                )}
+
+                <form
+                  onSubmit={handleSaveInstallmentPlan}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <h4 className="text-sm font-black text-navy-950">تعديل خطة الأقساط للمستفيد</h4>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      الافتراضي: <span className="num-en">10%</span> شهرياً على <span className="num-en">10</span> أشهر
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      ['months', 'تعديل عدد الأشهر'],
+                      ['percent', 'تعديل النسبة الشهرية (%)'],
+                      ['amount', 'تعديل مبلغ القسط (د.ع)'],
+                    ].map(([modeVal, label]) => (
+                      <button
+                        key={modeVal}
+                        type="button"
+                        onClick={() => setPlanEditMode(modeVal as typeof planEditMode)}
+                        className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                          planEditMode === modeVal
+                            ? 'border-navy-950 bg-navy-950 text-gold-400'
+                            : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {planEditMode === 'months' && (
+                      <div>
+                        <label className="block text-xs font-bold text-navy-950 mb-1">عدد الأشهر *</label>
+                        <input
+                          type="number"
+                          dir="ltr"
+                          min={1}
+                          max={120}
+                          value={planMonthsCount}
+                          onChange={(e) => setPlanMonthsCount(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-black num-en"
+                          required
+                        />
+                      </div>
+                    )}
+
+                    {planEditMode === 'percent' && (
+                      <div>
+                        <label className="block text-xs font-bold text-navy-950 mb-1">النسبة الشهرية (%) *</label>
+                        <input
+                          type="number"
+                          dir="ltr"
+                          min={1}
+                          max={100}
+                          step="0.5"
+                          value={planMonthlyPercent}
+                          onChange={(e) => setPlanMonthlyPercent(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-black num-en"
+                          required
+                        />
+                      </div>
+                    )}
+
+                    {planEditMode === 'amount' && (
+                      <div>
+                        <label className="block text-xs font-bold text-navy-950 mb-1">مبلغ القسط الشهري (د.ع) *</label>
+                        <input
+                          type="number"
+                          dir="ltr"
+                          min={1}
+                          value={planCustomAmount}
+                          onChange={(e) => setPlanCustomAmount(e.target.value)}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-black num-en"
+                          required
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-xs font-bold text-navy-950 mb-1">تاريخ استحقاق القسط الأول *</label>
+                      <input
+                        type="date"
+                        dir="ltr"
+                        value={planFirstDueDate}
+                        onChange={(e) => setPlanFirstDueDate(e.target.value)}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold num-en"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const baseTotal =
+                      planRebaseline || !planModalUser.installmentPlan
+                        ? planModalUser.remaining_balance
+                        : planModalUser.installmentPlan.scheduledTotal;
+                    let estMonthly = 0;
+                    let estMonths = 10;
+                    if (planEditMode === 'months') {
+                      estMonths = Math.max(1, Math.round(Number(planMonthsCount) || 10));
+                      estMonthly = Math.floor(baseTotal / estMonths);
+                    } else if (planEditMode === 'percent') {
+                      const pct = Math.max(0.1, Number(planMonthlyPercent) || 10);
+                      estMonthly = baseTotal > 0 ? Math.max(1, Math.round((baseTotal * pct) / 100)) : 0;
+                      estMonths = estMonthly > 0 ? Math.ceil(baseTotal / estMonthly) : Math.ceil(100 / pct);
+                    } else {
+                      estMonthly = Math.max(1, Math.round(Number(planCustomAmount) || 0));
+                      estMonths = estMonthly > 0 && baseTotal > 0 ? Math.ceil(baseTotal / estMonthly) : 1;
+                    }
+                    return (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950">
+                        المعاينة التقديرية: مبلغ أساس الجدولة{' '}
+                        <span className="num-en font-black">{formatIqd(baseTotal)}</span> • القسط الشهري:{' '}
+                        <span className="num-en font-black">{formatIqd(estMonthly)}</span> على{' '}
+                        <span className="num-en font-black">{formatNumberEn(estMonths)}</span> أشهر.
+                      </div>
+                    );
+                  })()}
+
+                  <label className="flex items-center gap-2 text-xs font-bold text-navy-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={planRebaseline}
+                      onChange={(e) => setPlanRebaseline(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-navy-900"
+                    />
+                    <span>إعادة توزيع الرصيد المتبقي الحالي ({formatIqd(planModalUser.remaining_balance)}) كجدول جديد من التاريخ المحدد</span>
+                  </label>
+
+                  <div>
+                    <label className="block text-xs font-bold text-navy-950 mb-1">ملاحظة التعديل (اختياري)</label>
+                    <input
+                      type="text"
+                      value={planNote}
+                      onChange={(e) => setPlanNote(e.target.value)}
+                      placeholder="مثال: تخفيف القسط بناءً على اتفاق المحاسب والمستفيد"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPlanModalUser(null)}
+                      disabled={savingPlan}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                    >
+                      إلغاء
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingPlan}
+                      className="rounded-xl bg-navy-950 px-5 py-2 text-xs font-black text-gold-400 hover:bg-navy-900 disabled:opacity-60"
+                    >
+                      {savingPlan ? 'جاري الحفظ...' : 'حفظ خطة الأقساط'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {editingPayment && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-payment-modal-title"
+          >
+            <form
+              onSubmit={handleSaveEditedPayment}
+              className="w-full max-w-md max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between bg-navy-950 px-5 py-3.5 text-white">
+                <h3 id="edit-payment-modal-title" className="text-sm font-black">
+                  تعديل دفعة قسط (<span className="num-en">{editingPayment.id}</span>)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => !savingPaymentEdit && setEditingPayment(null)}
+                  className="rounded-lg p-1 text-slate-300 hover:bg-navy-800 hover:text-white"
+                  aria-label="إغلاق"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4">
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-bold text-navy-950">
+                  المستفيد: {editingPayment.customer_name || editingPayment.user_id} (
+                  <span className="num-en">{editingPayment.user_id}</span>)
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-navy-950 mb-1">المبلغ المسدد (د.ع) *</label>
+                  <input
+                    type="number"
+                    dir="ltr"
+                    min={1}
+                    value={editPayAmount}
+                    onChange={(e) => setEditPayAmount(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-black num-en"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-navy-950 mb-1">تاريخ التسديد *</label>
+                  <input
+                    type="date"
+                    dir="ltr"
+                    value={editPayDate}
+                    onChange={(e) => setEditPayDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-bold num-en"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-navy-950 mb-1">طريقة التسديد *</label>
+                  <select
+                    value={editPayMethod}
+                    onChange={(e) => setEditPayMethod(e.target.value as typeof editPayMethod)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+                  >
+                    <option value="دفع مباشر (نقداً)">دفع مباشر (نقداً)</option>
+                    <option value="الدفع بواسطة كي كارد (Qi Card)">الدفع بواسطة كي كارد (Qi Card)</option>
+                  </select>
+                </div>
+
+                <ImagePickerControl
+                  label="استبدال صورة الوصل (اختياري)"
+                  previewUrl={editPayReceiptPreview || editingPayment.receipt_image_url}
+                  onSelectFile={(file, objUrl) => {
+                    setEditPayReceiptFile(file);
+                    setEditPayReceiptPreview(objUrl);
+                  }}
+                  onClear={() => {
+                    setEditPayReceiptFile(null);
+                    if (editPayReceiptPreview) URL.revokeObjectURL(editPayReceiptPreview);
+                    setEditPayReceiptPreview(null);
+                  }}
+                  helperText="اتركه كما هو للإبقاء على صورة الوصل الحالية، أو اختر صورة جديدة لاستبدالها."
+                />
+
+                <div>
+                  <label className="block text-xs font-bold text-navy-950 mb-1">ملاحظات الدفعة</label>
+                  <textarea
+                    rows={2}
+                    value={editPayNote}
+                    onChange={(e) => setEditPayNote(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 p-2.5 text-xs"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPayment(null)}
+                    disabled={savingPaymentEdit}
+                    className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingPaymentEdit}
+                    className="rounded-xl bg-emerald-600 px-5 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {savingPaymentEdit ? 'جاري التعديل...' : 'حفظ تعديلات الدفعة'}
                   </button>
                 </div>
               </div>

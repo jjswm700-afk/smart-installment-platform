@@ -87,7 +87,24 @@ CREATE TABLE IF NOT EXISTS payments (
   method VARCHAR(80) NOT NULL,
   receipt_image_url TEXT NOT NULL,
   note TEXT,
+  plan_seq BIGINT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7b. جدول خطط وجدولة الأقساط الشهرية لكل مشتري (10% على 10 أشهر افتراضياً مع قابلية التعديل)
+CREATE TABLE IF NOT EXISTS installment_plans (
+  user_id VARCHAR(30) PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  plan_seq BIGINT NOT NULL DEFAULT 1,
+  months_count INT NOT NULL DEFAULT 10,
+  monthly_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00,
+  custom_monthly_amount BIGINT NULL,
+  scheduled_total BIGINT NOT NULL DEFAULT 0,
+  paid_at_schedule_start BIGINT NOT NULL DEFAULT 0,
+  start_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  first_due_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  note TEXT NULL,
+  updated_by VARCHAR(80) NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 8. جدول طلبات المواد غير الموجودة
@@ -134,6 +151,7 @@ CREATE TABLE IF NOT EXISTS system_colors (
 
 ALTER TABLE products ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_seq BIGINT NULL;
 
 -- فهارس الأداء العالي لتعدد المستخدمين
 CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active, is_deleted);

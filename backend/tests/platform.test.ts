@@ -553,4 +553,140 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     expect(dbRow.rows[0].is_active).toBe(false);
     expect(dbRow.rows[0].deleted_at).toBeTruthy();
   });
+
+  it('calculates 10% over 10 months, reschedules combined balance on new cart approval, and allows Accountant edits', async () => {
+    // 1. Admin issues a fresh card for isolated installment test
+    const cardRes = await request(app)
+      .post('/api/admin/cards')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ cardNumber: '990000009909', phone: '07709999909' });
+    expect(cardRes.status).toBe(201);
+    const freshUserId = cardRes.body.card.user_id as string;
+
+    const freshLogin = await request(app).post('/api/auth/customer-login').send({ cardNumber: '990000009909' });
+    expect(freshLogin.status).toBe(200);
+    const freshToken = freshLogin.body.token as string;
+
+    const catRes = await request(app).get('/api/customer/catalog').set('Authorization', `Bearer ${freshToken}`);
+    const prod = catRes.body.products[0];
+    const prodColor = Array.isArray(prod.colors) && prod.colors.length > 0 ? prod.colors[0] : 'أسود';
+
+    // 2. Customer submits Basket #1, Supplier adjusts finalTotal to 1,000,000 and approves
+    const ord1Res = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${freshToken}`)
+      .send({ items: [{ productId: prod.id, color: prodColor, qty: 1 }] });
+    expect(ord1Res.status).toBe(201);
+    const ord1Id = ord1Res.body.order.id as string;
+
+    await request(app)
+      .patch(`/api/supplier/orders/${ord1Id}/total`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({ finalTotal: 1000000 });
+
+    const approve1 = await request(app)
+      .post(`/api/supplier/orders/${ord1Id}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(approve1.status).toBe(200);
+    expect(approve1.body.installmentPlan.monthsCount).toBe(10);
+    expect(approve1.body.installmentPlan.monthlyPercent).toBe(10);
+    expect(approve1.body.installmentPlan.monthlyAmount).toBe(100000);
+    expect(approve1.body.installmentPlan.schedule).toHaveLength(10);
+
+    // 3. Accountant pays 300,000 (3 installments covered, 700,000 remaining)
+    const pay300 = await request(app)
+      .post('/api/accountant/payments')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .field('userId', freshUserId)
+      .field('amount', '300000')
+      .field('paymentDate', '2026-12-03')
+      .field('method', 'دفع مباشر (نقداً)')
+      .attach('receipt', createDummyPngBuffer(), { filename: 'r1.png', contentType: 'image/png' });
+    expect(pay300.status).toBe(201);
+    expect(pay300.body.remainingBalance).toBe(700000);
+    expect(pay300.body.installmentPlan.schedule[0].status).toBe('مسدد');
+    expect(pay300.body.installmentPlan.schedule[2].status).toBe('مسدد');
+    expect(pay300.body.installmentPlan.schedule[3].status).toBe('مستحق');
+
+    // 4. Customer buys Basket #2 (500,000) -> approved -> remaining (700k + 500k = 1,200,000) splits across 10 months @ 120,000
+    const ord2Res = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${freshToken}`)
+      .send({ items: [{ productId: prod.id, color: prodColor, qty: 1 }] });
+    const ord2Id = ord2Res.body.order.id as string;
+
+    await request(app)
+      .patch(`/api/supplier/orders/${ord2Id}/total`)
+      .set('Authorization', `Bearer ${supplierToken}`)
+      .send({ finalTotal: 500000 });
+
+    const approve2 = await request(app)
+      .post(`/api/supplier/orders/${ord2Id}/approve`)
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(approve2.status).toBe(200);
+    expect(approve2.body.installmentPlan.scheduledTotal).toBe(1200000);
+    expect(approve2.body.installmentPlan.remainingBalance).toBe(1200000);
+    expect(approve2.body.installmentPlan.monthsCount).toBe(10);
+    expect(approve2.body.installmentPlan.monthlyPercent).toBe(10);
+    expect(approve2.body.installmentPlan.monthlyAmount).toBe(120000);
+    expect(approve2.body.installmentPlan.paidSinceScheduleStart).toBe(0);
+    expect(approve2.body.installmentPlan.schedule).toHaveLength(10);
+    expect(approve2.body.installmentPlan.schedule.every((r: { amount: number }) => r.amount === 120000)).toBe(true);
+
+    // Customer wallet shows the exact 10-month rescheduled plan
+    const walletRes = await request(app)
+      .get('/api/customer/wallet')
+      .set('Authorization', `Bearer ${freshToken}`);
+    expect(walletRes.status).toBe(200);
+    expect(walletRes.body.remainingBalance).toBe(1200000);
+    expect(walletRes.body.installmentPlan.monthlyAmount).toBe(120000);
+
+    // Non-accountant cannot modify installment plan or payment
+    const forbidPlan = await request(app)
+      .put(`/api/accountant/installment-plans/${freshUserId}`)
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({ editMode: 'months', monthsCount: 12, firstDueDate: '2027-02-01' });
+    expect(forbidPlan.status).toBe(403);
+
+    // 5. Accountant customizes installment plan to 150,000/month (8 months) starting 2027-02-01
+    const editPlanRes = await request(app)
+      .put(`/api/accountant/installment-plans/${freshUserId}`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .send({
+        editMode: 'amount',
+        customMonthlyAmount: 150000,
+        firstDueDate: '2027-02-01',
+        rebaselineRemaining: true,
+        note: 'تعديل مخصص إلى 150 ألف شهرياً',
+      });
+    expect(editPlanRes.status).toBe(200);
+    expect(editPlanRes.body.installmentPlan.monthlyAmount).toBe(150000);
+    expect(editPlanRes.body.installmentPlan.monthsCount).toBe(8);
+    expect(editPlanRes.body.installmentPlan.firstDueDate).toBe('2027-02-01');
+
+    // 6. Accountant records a payment of 150,000 and then edits it to 300,000
+    const payNew = await request(app)
+      .post('/api/accountant/payments')
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .field('userId', freshUserId)
+      .field('amount', '150000')
+      .field('paymentDate', '2027-02-01')
+      .field('method', 'الدفع بواسطة كي كارد (Qi Card)')
+      .attach('receipt', createDummyPngBuffer(), { filename: 'r2.png', contentType: 'image/png' });
+    expect(payNew.status).toBe(201);
+    const payNewId = payNew.body.payment.id as string;
+
+    const editPayRes = await request(app)
+      .patch(`/api/accountant/payments/${payNewId}`)
+      .set('Authorization', `Bearer ${accountantToken}`)
+      .field('amount', '300000')
+      .field('paymentDate', '2027-02-02')
+      .field('method', 'دفع مباشر (نقداً)')
+      .field('note', 'تم تعديل المبلغ من 150 إلى 300 ألف');
+    expect(editPayRes.status).toBe(200);
+    expect(editPayRes.body.remainingBalance).toBe(900000);
+    expect(editPayRes.body.installmentPlan.schedule[0].status).toBe('مسدد');
+    expect(editPayRes.body.installmentPlan.schedule[1].status).toBe('مسدد');
+    expect(editPayRes.body.installmentPlan.schedule[2].status).toBe('مستحق');
+  });
 });

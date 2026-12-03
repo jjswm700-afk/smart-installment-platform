@@ -4,6 +4,7 @@ import type { DbAdapter } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createNotification } from '../services/whatsapp.js';
 import { formatIqd } from '../services/walletMath.js';
+import { rescheduleInstallmentsOnOrderApprove } from '../services/installmentMath.js';
 
 export function createSupplierRouter(db: DbAdapter): Router {
   const router = Router();
@@ -190,17 +191,19 @@ export function createSupplierRouter(db: DbAdapter): Router {
           [orderId],
         );
 
+        const installmentPlan = await rescheduleInstallmentsOnOrderApprove(tx, order.user_id);
+
         await createNotification(tx, {
           userId: order.user_id,
           title: `تم اعتماد وتجهيز الطلب ${order.id}`,
-          message: `مبارك! تم اعتماد وتجهيز طلبك رقم ${order.id} بقيمة ${formatIqd(Number(order.final_total))} وترحيله إلى محفظة الأقساط الخاصة بك.`,
+          message: `مبارك! تم اعتماد وتجهيز طلبك رقم ${order.id} بقيمة ${formatIqd(Number(order.final_total))} وترحيله إلى محفظة الأقساط الخاصة بك. تم توزيع الرصيد المتبقي (${formatIqd(installmentPlan.remainingBalance)}) على ${installmentPlan.monthsCount} أشهر بقسط شهري ${formatIqd(installmentPlan.monthlyAmount)} (${installmentPlan.monthlyPercent}%) اعتباراً من ${installmentPlan.firstDueDate}.`,
           sendWhatsApp: true,
         });
 
-        return upd.rows[0];
+        return { order: upd.rows[0], installmentPlan };
       });
 
-      res.json({ order: result });
+      res.json(result);
     } catch (err) {
       next(err);
     }

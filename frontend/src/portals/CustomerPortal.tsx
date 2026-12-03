@@ -22,11 +22,13 @@ import {
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ReceiptModal } from '../components/common/ReceiptModal';
+import { InstallmentScheduleTable } from '../components/common/InstallmentScheduleTable';
 import { apiRequest } from '../lib/api';
 import { formatDateEn, formatIqd, formatNumberEn, formatReviewDateTime } from '../lib/format';
 import type {
   CartItem,
   Category,
+  InstallmentPlanSummary,
   MissingItemRequest,
   NotificationItem,
   Order,
@@ -82,6 +84,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     totalDebt: number;
     totalPaid: number;
     remainingBalance: number;
+    installmentPlan?: InstallmentPlanSummary;
     payments: PaymentRecord[];
   }>({ totalDebt: 0, totalPaid: 0, remainingBalance: 0, payments: [] });
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -157,9 +160,13 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
       const [ordRes, missRes, walRes, ntfRes] = await Promise.all([
         apiRequest<{ orders: Order[] }>('/api/customer/orders'),
         apiRequest<{ requests: MissingItemRequest[] }>('/api/customer/missing-requests'),
-        apiRequest<{ totalDebt: number; totalPaid: number; remainingBalance: number; payments: PaymentRecord[] }>(
-          '/api/customer/wallet',
-        ),
+        apiRequest<{
+          totalDebt: number;
+          totalPaid: number;
+          remainingBalance: number;
+          installmentPlan?: InstallmentPlanSummary;
+          payments: PaymentRecord[];
+        }>('/api/customer/wallet'),
         apiRequest<{ notifications: NotificationItem[] }>('/api/customer/notifications'),
       ]);
       setOrders(ordRes.orders);
@@ -868,6 +875,22 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
               <div className="mt-2 text-2xl font-black text-rose-700 num-en">{formatIqd(wallet.remainingBalance)}</div>
             </div>
           </div>
+
+          {wallet.installmentPlan && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-base font-black text-navy-950">
+                    خطة وجدولة الأقساط الشهرية ({wallet.installmentPlan.monthsCount} أشهر — {wallet.installmentPlan.monthlyPercent}% شهرياً)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    يُعاد توزيع الرصيد الكلي المتبقي تلقائياً على 10 أشهر من تاريخ اعتماد أي سلة مشتريات جديدة.
+                  </p>
+                </div>
+              </div>
+              <InstallmentScheduleTable plan={wallet.installmentPlan} />
+            </div>
+          )}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h3 className="mb-4 text-base font-black text-navy-950">سجل الدفعات السابقة ووصولات التقسيط</h3>

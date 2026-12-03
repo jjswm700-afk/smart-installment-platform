@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { DbAdapter } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { getUserInstallmentSummary } from '../services/installmentMath.js';
 
 export function createCustomerRouter(db: DbAdapter): Router {
   const router = Router();
@@ -344,17 +345,8 @@ export function createCustomerRouter(db: DbAdapter): Router {
   router.get('/wallet', async (req, res, next) => {
     try {
       const userId = req.auth!.userId!;
-      const [debtRes, paidRes, paymentsRes] = await Promise.all([
-        db.query<{ total_debt: number }>(
-          `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt
-           FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
-          [userId],
-        ),
-        db.query<{ total_paid: number }>(
-          `SELECT COALESCE(SUM(amount), 0)::bigint AS total_paid
-           FROM payments WHERE user_id = $1`,
-          [userId],
-        ),
+      const [summary, paymentsRes] = await Promise.all([
+        getUserInstallmentSummary(db, userId),
         db.query<{
           id: string;
           amount: number;
@@ -370,13 +362,11 @@ export function createCustomerRouter(db: DbAdapter): Router {
         ),
       ]);
 
-      const totalDebt = Number(debtRes.rows[0]?.total_debt ?? 0);
-      const totalPaid = Number(paidRes.rows[0]?.total_paid ?? 0);
-
       res.json({
-        totalDebt,
-        totalPaid,
-        remainingBalance: totalDebt - totalPaid,
+        totalDebt: summary.totalDebt,
+        totalPaid: summary.totalPaid,
+        remainingBalance: summary.remainingBalance,
+        installmentPlan: summary.installmentPlan,
         payments: paymentsRes.rows,
       });
     } catch (err) {

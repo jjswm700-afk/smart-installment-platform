@@ -6,6 +6,12 @@ import type { DbAdapter } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createUploaders } from '../middleware/upload.js';
 import { computeWalletKpis, formatIqd } from '../services/walletMath.js';
+import {
+  buildInstallmentPlanSummary,
+  getUserInstallmentSummary,
+  toYmdDate,
+  type InstallmentPlanDbRow,
+} from '../services/installmentMath.js';
 import { createNotification } from '../services/whatsapp.js';
 import { env } from '../config/env.js';
 
@@ -45,9 +51,48 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
     });
   }
 
+  async function getUserDebtSnapshot(tx: import('../db/client.js').DbClient, userId: string) {
+    const userRes = await tx.query<{ user_id: string; full_name: string | null; phone: string | null }>(
+      'SELECT user_id, full_name, phone FROM users WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    const user = userRes.rows[0];
+    if (!user) {
+      throw Object.assign(new Error('المستفيد المحدد غير موجود'), { status: 404 });
+    }
+
+    const [debtRes, paidRes, planRes] = await Promise.all([
+      tx.query<{ total_debt: number }>(
+        `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt
+         FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
+        [user.user_id],
+      ),
+      tx.query<{ total_paid: number }>(
+        `SELECT COALESCE(SUM(amount), 0)::bigint AS total_paid
+         FROM payments WHERE user_id = $1`,
+        [user.user_id],
+      ),
+      tx.query<InstallmentPlanDbRow>('SELECT * FROM installment_plans WHERE user_id = $1 FOR UPDATE', [user.user_id]),
+    ]);
+
+    const totalDebt = Number(debtRes.rows[0]?.total_debt ?? 0);
+    const totalPaid = Number(paidRes.rows[0]?.total_paid ?? 0);
+    const currentPlan = planRes.rows[0] ?? null;
+    const currentSeq = currentPlan ? Number(currentPlan.plan_seq) : 1;
+
+    return {
+      user,
+      totalDebt,
+      totalPaid,
+      remainingDebt: totalDebt - totalPaid,
+      currentPlan,
+      currentSeq,
+    };
+  }
+
   router.get('/dashboard', async (_req, res, next) => {
     try {
-      const [kpis, fundingRes, ledgerRes, paymentsRes, notificationsRes] = await Promise.all([
+      const [kpis, fundingRes, ledgerRes, plansRes, seqPaymentsRes, paymentsRes, notificationsRes] = await Promise.all([
         getWalletSnapshot(),
         db.query(
           'SELECT id, amount, funding_date, note, created_at FROM wallet_funding ORDER BY funding_date DESC, created_at DESC',
@@ -62,6 +107,7 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
           total_paid: number;
           approved_orders_count: number;
           payments_count: number;
+          latest_order_date: string | null;
         }>(
           `SELECT u.user_id,
                   u.card_number,
@@ -71,16 +117,23 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
                   COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز'), 0)::bigint AS total_debt,
                   COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)::bigint AS total_paid,
                   (SELECT COUNT(*)::int FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز') AS approved_orders_count,
-                  (SELECT COUNT(*)::int FROM payments p WHERE p.user_id = u.user_id) AS payments_count
+                  (SELECT COUNT(*)::int FROM payments p WHERE p.user_id = u.user_id) AS payments_count,
+                  (SELECT MAX(o.created_at)::text FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز') AS latest_order_date
            FROM users u
            ORDER BY (
              COALESCE((SELECT SUM(o.final_total) FROM orders o WHERE o.user_id = u.user_id AND o.status = 'تم التجهيز'), 0) -
              COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.user_id = u.user_id), 0)
            ) DESC, u.user_id ASC`,
         ),
+        db.query<InstallmentPlanDbRow>('SELECT * FROM installment_plans'),
+        db.query<{ user_id: string; plan_seq: number | null; total_seq_paid: number }>(
+          `SELECT user_id, plan_seq, COALESCE(SUM(amount), 0)::bigint AS total_seq_paid
+           FROM payments
+           GROUP BY user_id, plan_seq`,
+        ),
         db.query(
           `SELECT p.id, p.user_id, u.full_name AS customer_name, u.card_number, u.phone,
-                  p.amount, p.payment_date, p.method, p.receipt_image_url, p.note, p.created_at
+                  p.amount, p.payment_date, p.method, p.receipt_image_url, p.note, p.plan_seq, p.created_at
            FROM payments p
            JOIN users u ON u.user_id = p.user_id
            ORDER BY p.payment_date DESC, p.created_at DESC
@@ -95,14 +148,34 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
         ),
       ]);
 
+      const planByUser = new Map<string, InstallmentPlanDbRow>(plansRes.rows.map((r) => [r.user_id, r]));
+      const seqPaidMap = new Map<string, number>();
+      for (const row of seqPaymentsRes.rows) {
+        const key = `${row.user_id}::${row.plan_seq ?? 1}`;
+        seqPaidMap.set(key, (seqPaidMap.get(key) ?? 0) + Number(row.total_seq_paid ?? 0));
+      }
+
       const usersLedger = ledgerRes.rows.map((u) => {
         const totalDebt = Number(u.total_debt);
         const totalPaid = Number(u.total_paid);
+        const plan = planByUser.get(u.user_id) ?? null;
+        const planSeq = plan ? Number(plan.plan_seq) : 1;
+        const paidInCurrentPlan = plan ? seqPaidMap.get(`${u.user_id}::${planSeq}`) ?? 0 : undefined;
+
+        const installmentPlan = buildInstallmentPlanSummary({
+          totalDebt,
+          totalPaid,
+          plan,
+          paidInCurrentPlan,
+          latestApprovedOrderDate: u.latest_order_date,
+        });
+
         return {
           ...u,
           total_debt: totalDebt,
           total_paid: totalPaid,
           remaining_balance: totalDebt - totalPaid,
+          installmentPlan,
         };
       });
 
@@ -187,31 +260,8 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
       const paymentId = `PAY-${Date.now().toString().slice(-6)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
 
       const result = await db.withTransaction(async (tx) => {
-        const userRes = await tx.query<{ user_id: string; full_name: string | null; phone: string | null }>(
-          'SELECT user_id, full_name, phone FROM users WHERE user_id = $1 FOR UPDATE',
-          [parsed.data.userId],
-        );
-        const user = userRes.rows[0];
-        if (!user) {
-          throw Object.assign(new Error('المستفيد المحدد غير موجود'), { status: 404 });
-        }
-
-        const [debtRes, paidRes] = await Promise.all([
-          tx.query<{ total_debt: number }>(
-            `SELECT COALESCE(SUM(final_total), 0)::bigint AS total_debt
-             FROM orders WHERE user_id = $1 AND status = 'تم التجهيز'`,
-            [user.user_id],
-          ),
-          tx.query<{ total_paid: number }>(
-            `SELECT COALESCE(SUM(amount), 0)::bigint AS total_paid
-             FROM payments WHERE user_id = $1`,
-            [user.user_id],
-          ),
-        ]);
-
-        const totalDebt = Number(debtRes.rows[0]?.total_debt ?? 0);
-        const totalPaid = Number(paidRes.rows[0]?.total_paid ?? 0);
-        const remainingDebt = totalDebt - totalPaid;
+        const snap = await getUserDebtSnapshot(tx, parsed.data.userId);
+        const { user, remainingDebt, currentSeq } = snap;
 
         if (remainingDebt <= 0) {
           throw Object.assign(new Error('لا توجد ذمة مالية متبقية على هذا المستفيد حالياً'), { status: 400 });
@@ -225,8 +275,8 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
         }
 
         const payInsert = await tx.query(
-          `INSERT INTO payments (id, user_id, amount, payment_date, method, receipt_image_url, note)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+          `INSERT INTO payments (id, user_id, amount, payment_date, method, receipt_image_url, note, plan_seq)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            RETURNING *`,
           [
             paymentId,
@@ -236,10 +286,12 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
             parsed.data.method,
             receiptUrl,
             parsed.data.note || null,
+            currentSeq,
           ],
         );
 
         const newRemaining = remainingDebt - parsed.data.amount;
+        const summary = await getUserInstallmentSummary(tx, user.user_id);
         const ntf = await createNotification(tx, {
           userId: user.user_id,
           phone: user.phone,
@@ -252,12 +304,232 @@ export function createAccountantRouter(db: DbAdapter, uploadDir = env.uploadDir)
           payment: payInsert.rows[0],
           waMeUrl: ntf.waMeUrl,
           remainingBalance: newRemaining,
+          installmentPlan: summary.installmentPlan,
         };
       });
 
       res.status(201).json(result);
     } catch (err) {
       cleanupUploadedFile();
+      next(err);
+    }
+  });
+
+  router.patch('/payments/:id', uploaders.receiptImage.single('receipt'), async (req, res, next) => {
+    const uploadedFile = req.file;
+    const cleanupUploadedFile = () => {
+      if (uploadedFile && fs.existsSync(uploadedFile.path)) {
+        fs.unlinkSync(uploadedFile.path);
+      }
+    };
+
+    try {
+      const parsed = z
+        .object({
+          amount: z.coerce.number().int().positive('مبلغ القسط يجب أن يكون أكبر من صفر'),
+          paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ التسديد غير صالح'),
+          method: z.enum(ALLOWED_PAYMENT_METHODS, {
+            errorMap: () => ({ message: 'طريقة التسديد يجب أن تكون دفع مباشر (نقداً) أو الدفع بواسطة كي كارد (Qi Card)' }),
+          }),
+          note: z.string().trim().max(500).optional().nullable(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        cleanupUploadedFile();
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات تعديل الدفعة غير صالحة' });
+        return;
+      }
+
+      const result = await db.withTransaction(async (tx) => {
+        const payRes = await tx.query<{
+          id: string;
+          user_id: string;
+          amount: number;
+          receipt_image_url: string;
+          plan_seq: number | null;
+        }>('SELECT id, user_id, amount, receipt_image_url, plan_seq FROM payments WHERE id = $1 FOR UPDATE', [
+          req.params.id,
+        ]);
+        const existingPay = payRes.rows[0];
+        if (!existingPay) {
+          throw Object.assign(new Error('القيد أو الدفعة غير موجودة'), { status: 404 });
+        }
+
+        const snap = await getUserDebtSnapshot(tx, existingPay.user_id);
+        const oldAmount = Number(existingPay.amount);
+        const remainingWithoutThis = snap.totalDebt - (snap.totalPaid - oldAmount);
+
+        if (parsed.data.amount > remainingWithoutThis) {
+          throw Object.assign(
+            new Error(`المبلغ المعدّل يتجاوز إجمالي المتبقي المسموح به (${formatIqd(remainingWithoutThis)})`),
+            { status: 400 },
+          );
+        }
+
+        const newReceiptUrl = uploadedFile ? `/uploads/receipts/${uploadedFile.filename}` : existingPay.receipt_image_url;
+        const delta = parsed.data.amount - oldAmount;
+
+        if (snap.currentPlan && delta !== 0 && Number(existingPay.plan_seq ?? 1) < snap.currentSeq) {
+          await tx.query(
+            `UPDATE installment_plans
+             SET paid_at_schedule_start = GREATEST(0, paid_at_schedule_start + $1),
+                 scheduled_total = GREATEST(0, scheduled_total - $1),
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $2`,
+            [delta, existingPay.user_id],
+          );
+        }
+
+        const updatedPay = await tx.query(
+          `UPDATE payments
+           SET amount = $1, payment_date = $2, method = $3, receipt_image_url = $4, note = $5
+           WHERE id = $6
+           RETURNING *`,
+          [
+            parsed.data.amount,
+            parsed.data.paymentDate,
+            parsed.data.method,
+            newReceiptUrl,
+            parsed.data.note?.trim() || null,
+            existingPay.id,
+          ],
+        );
+
+        const summary = await getUserInstallmentSummary(tx, existingPay.user_id);
+        return {
+          payment: updatedPay.rows[0],
+          remainingBalance: summary.remainingBalance,
+          installmentPlan: summary.installmentPlan,
+        };
+      });
+
+      res.json(result);
+    } catch (err) {
+      cleanupUploadedFile();
+      next(err);
+    }
+  });
+
+  router.get('/installment-plans/:userId', async (req, res, next) => {
+    try {
+      const summary = await getUserInstallmentSummary(db, req.params.userId);
+      res.json(summary);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/installment-plans/:userId', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({
+          editMode: z.enum(['months', 'percent', 'amount']).default('months'),
+          monthsCount: z.coerce.number().int().min(1, 'عدد الأشهر يجب أن يكون بين 1 و 120').max(120).optional(),
+          monthlyPercent: z.coerce.number().positive('نسبة القسط يجب أن تكون أكبر من صفر').max(100, 'النسبة لا تتجاوز 100%').optional(),
+          customMonthlyAmount: z.coerce.number().int().positive('مبلغ القسط الشهري يجب أن يكون أكبر من صفر').optional(),
+          firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'تاريخ أول قسط غير صالح'),
+          rebaselineRemaining: z.boolean().optional().default(true),
+          note: z.string().trim().max(500).optional().nullable(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات تعديل خطة الأقساط غير صالحة' });
+        return;
+      }
+
+      const result = await db.withTransaction(async (tx) => {
+        const snap = await getUserDebtSnapshot(tx, req.params.userId);
+        const { user, totalDebt, totalPaid, currentPlan, currentSeq } = snap;
+        const remainingBalance = Math.max(0, totalDebt - totalPaid);
+        const todayYmd = new Date().toISOString().slice(0, 10);
+
+        const maxPaySeqRes = await tx.query<{ max_seq: number }>(
+          'SELECT COALESCE(MAX(plan_seq), 0)::bigint AS max_seq FROM payments WHERE user_id = $1',
+          [user.user_id],
+        );
+        const maxSeq = Math.max(currentPlan ? currentSeq : 0, Number(maxPaySeqRes.rows[0]?.max_seq ?? 0));
+
+        const useRebaseline = parsed.data.rebaselineRemaining || !currentPlan;
+        const nextSeq = useRebaseline ? maxSeq + 1 : currentSeq;
+        const targetTotal = useRebaseline ? remainingBalance : Number(currentPlan!.scheduled_total);
+        const paidAtStart = useRebaseline ? totalPaid : Number(currentPlan!.paid_at_schedule_start);
+        const startDate = useRebaseline ? todayYmd : toYmdDate(currentPlan!.start_date, todayYmd);
+
+        let monthsCount = 10;
+        let monthlyPercent = 10;
+        let customMonthlyAmount: number | null = null;
+
+        if (parsed.data.editMode === 'months') {
+          monthsCount = parsed.data.monthsCount ?? 10;
+          monthlyPercent = Number((100 / monthsCount).toFixed(2));
+          customMonthlyAmount = null;
+        } else if (parsed.data.editMode === 'percent') {
+          monthlyPercent = parsed.data.monthlyPercent ?? 10;
+          customMonthlyAmount = targetTotal > 0 ? Math.max(1, Math.round((targetTotal * monthlyPercent) / 100)) : null;
+          monthsCount =
+            customMonthlyAmount && targetTotal > 0
+              ? Math.ceil(targetTotal / customMonthlyAmount)
+              : Math.max(1, Math.round(100 / monthlyPercent));
+        } else {
+          const amt = parsed.data.customMonthlyAmount ?? Math.max(1, Math.round(targetTotal / 10));
+          customMonthlyAmount = amt;
+          monthsCount = targetTotal > 0 ? Math.ceil(targetTotal / amt) : 1;
+          monthlyPercent = targetTotal > 0 ? Number(Math.min(100, (amt / targetTotal) * 100).toFixed(2)) : 100;
+        }
+
+        const actor = req.auth?.username || 'accountant';
+        await tx.query(
+          `INSERT INTO installment_plans (
+             user_id, plan_seq, months_count, monthly_percent, custom_monthly_amount,
+             scheduled_total, paid_at_schedule_start, start_date, first_due_date, note, updated_by, updated_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_TIMESTAMP)
+           ON CONFLICT (user_id) DO UPDATE SET
+             plan_seq = EXCLUDED.plan_seq,
+             months_count = EXCLUDED.months_count,
+             monthly_percent = EXCLUDED.monthly_percent,
+             custom_monthly_amount = EXCLUDED.custom_monthly_amount,
+             scheduled_total = EXCLUDED.scheduled_total,
+             paid_at_schedule_start = EXCLUDED.paid_at_schedule_start,
+             start_date = EXCLUDED.start_date,
+             first_due_date = EXCLUDED.first_due_date,
+             note = EXCLUDED.note,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = CURRENT_TIMESTAMP`,
+          [
+            user.user_id,
+            nextSeq,
+            monthsCount,
+            monthlyPercent,
+            customMonthlyAmount,
+            targetTotal,
+            paidAtStart,
+            startDate,
+            parsed.data.firstDueDate,
+            parsed.data.note?.trim() || null,
+            actor,
+          ],
+        );
+
+        const summary = await getUserInstallmentSummary(tx, user.user_id);
+
+        if (summary.remainingBalance > 0) {
+          await createNotification(tx, {
+            userId: user.user_id,
+            phone: user.phone,
+            title: 'تحديث خطة وجدولة الأقساط الشهرية',
+            message: `عزيزي ${user.full_name || user.user_id}، تم تحديث خطة أقساطك لتصبح ${formatIqd(summary.installmentPlan.monthlyAmount)} شهرياً (${summary.installmentPlan.monthlyPercent}%) لمدة ${summary.installmentPlan.monthsCount} أشهر اعتباراً من ${summary.installmentPlan.firstDueDate}.`,
+            sendWhatsApp: true,
+          });
+        }
+
+        return summary;
+      });
+
+      res.json(result);
+    } catch (err) {
       next(err);
     }
   });
