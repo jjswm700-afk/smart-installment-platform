@@ -27,13 +27,6 @@ interface AdminPortalProps {
 
 type StaffRole = 'SUPPLIER' | 'ACCOUNTANT' | 'PROCUREMENT' | 'SUPER_ADMIN';
 
-const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
-  SUPPLIER: 'المجهز الإداري (موافقة السلات)',
-  ACCOUNTANT: 'المحاسب والمحفظة المالية',
-  PROCUREMENT: 'مسؤول المشتريات والكتالوج',
-  SUPER_ADMIN: 'مشرف النظام العام',
-};
-
 interface StaffAccountRow {
   id: string;
   username: string;
@@ -42,6 +35,41 @@ interface StaffAccountRow {
   is_active: boolean;
   created_at?: string;
 }
+
+interface StaffFormState {
+  fullName: string;
+  username: string;
+  role: StaffRole;
+  password: string;
+  isActive: boolean;
+}
+
+const STAFF_ROLE_META: Record<StaffRole, { label: string; badgeClass: string }> = {
+  SUPPLIER: {
+    label: 'المجهز / الإداري',
+    badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+  },
+  ACCOUNTANT: {
+    label: 'المحاسب والمحفظة',
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  PROCUREMENT: {
+    label: 'مسؤول المشتريات',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  SUPER_ADMIN: {
+    label: 'مشرف النظام العام',
+    badgeClass: 'bg-navy-900 text-amber-300 border-navy-800',
+  },
+};
+
+const EMPTY_STAFF_FORM: StaffFormState = {
+  fullName: '',
+  username: '',
+  role: 'SUPPLIER',
+  password: '',
+  isActive: true,
+};
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout }) => {
   const [cardLength, setCardLength] = useState<number>(12);
@@ -63,15 +91,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
   const excelInputRef = useRef<HTMLInputElement>(null);
   const [importingCards, setImportingCards] = useState(false);
 
-  // Staff modal (add / edit employee)
+  // Staff Add / Edit modal
   const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffAccountRow | null>(null);
-  const [staffFullName, setStaffFullName] = useState('');
-  const [staffUsername, setStaffUsername] = useState('');
-  const [staffRole, setStaffRole] = useState<StaffRole>('SUPPLIER');
-  const [staffPassword, setStaffPassword] = useState('');
-  const [staffIsActive, setStaffIsActive] = useState(true);
+  const [staffForm, setStaffForm] = useState<StaffFormState>(EMPTY_STAFF_FORM);
   const [savingStaff, setSavingStaff] = useState(false);
+  const [staffFormError, setStaffFormError] = useState<string | null>(null);
 
   // Search filter
   const [search, setSearch] = useState('');
@@ -206,30 +231,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
     }
   }
 
-  function isSelfStaffAccount(staff: StaffAccountRow): boolean {
+  function isCurrentStaffMember(staff: StaffAccountRow): boolean {
     return (
-      (Boolean(principal.staffId) && staff.id === principal.staffId) ||
-      (Boolean(principal.username) && staff.username === principal.username)
+      (Boolean(principal.staffId) && principal.staffId === staff.id) ||
+      (Boolean(principal.username) && principal.username?.toLowerCase() === staff.username.toLowerCase())
     );
   }
 
-  function openAddStaffModal() {
+  function openCreateStaffModal() {
     setEditingStaff(null);
-    setStaffFullName('');
-    setStaffUsername('');
-    setStaffRole('SUPPLIER');
-    setStaffPassword('');
-    setStaffIsActive(true);
+    setStaffForm({ ...EMPTY_STAFF_FORM });
+    setStaffFormError(null);
     setStaffModalOpen(true);
   }
 
   function openEditStaffModal(staff: StaffAccountRow) {
     setEditingStaff(staff);
-    setStaffFullName(staff.full_name);
-    setStaffUsername(staff.username);
-    setStaffRole(staff.role);
-    setStaffPassword('');
-    setStaffIsActive(staff.is_active);
+    setStaffForm({
+      fullName: staff.full_name,
+      username: staff.username,
+      role: staff.role,
+      password: '',
+      isActive: staff.is_active,
+    });
+    setStaffFormError(null);
     setStaffModalOpen(true);
   }
 
@@ -237,74 +262,74 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
     if (savingStaff) return;
     setStaffModalOpen(false);
     setEditingStaff(null);
-    setStaffPassword('');
+    setStaffFormError(null);
   }
 
   async function handleSaveStaff(e: React.FormEvent) {
     e.preventDefault();
-    const trimmedName = staffFullName.trim();
-    const trimmedUsername = staffUsername.trim();
-    const trimmedPassword = staffPassword.trim();
+    setStaffFormError(null);
+    const fullName = staffForm.fullName.trim();
+    const username = staffForm.username.trim();
+    const password = staffForm.password;
 
-    if (trimmedName.length < 2) {
-      showToast('err', 'يرجى إدخال الاسم الكامل للموظف (حرفان على الأقل)');
+    if (fullName.length < 2) {
+      setStaffFormError('الاسم الكامل يجب أن لا يقل عن حرفين');
       return;
     }
-    if (!/^[a-zA-Z0-9._-]{3,80}$/.test(trimmedUsername)) {
-      showToast('err', 'اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل بدون مسافات');
+    if (!/^[a-zA-Z0-9._-]{3,80}$/.test(username)) {
+      setStaffFormError('اسم المستخدم يقبل 3 أحرف إنجليزية وأرقام والرموز (. _ -) فقط على الأقل');
       return;
     }
-    if (!editingStaff && staffPassword.length < 6) {
-      showToast('err', 'كلمة المرور مطلوبة (6 أحرف على الأقل)');
+    if (!editingStaff && password.length < 6) {
+      setStaffFormError('كلمة المرور يجب أن تكون 6 أحرف على الأقل');
       return;
     }
-    if (editingStaff && trimmedPassword.length > 0 && staffPassword.length < 6) {
-      showToast('err', 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
+    if (editingStaff && password.length > 0 && password.length < 6) {
+      setStaffFormError('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل');
       return;
     }
 
     setSavingStaff(true);
     try {
       if (editingStaff) {
-        const payload: {
-          fullName: string;
-          username: string;
-          role: StaffRole;
-          isActive: boolean;
-          newPassword?: string;
-        } = {
-          fullName: trimmedName,
-          username: trimmedUsername,
-          role: staffRole,
-          isActive: staffIsActive,
+        const payload: Record<string, unknown> = {
+          fullName,
+          username,
         };
-        if (trimmedPassword.length > 0) {
-          payload.newPassword = staffPassword;
+        if (!isCurrentStaffMember(editingStaff)) {
+          payload.role = staffForm.role;
+          payload.isActive = staffForm.isActive;
         }
-        await apiRequest(`/api/admin/staff/${editingStaff.id}`, {
+        if (password.length > 0) {
+          payload.newPassword = password;
+        }
+        const res = await apiRequest<{ staff: StaffAccountRow }>(`/api/admin/staff/${editingStaff.id}`, {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
-        showToast('ok', `تم تعديل بيانات الموظف ${trimmedName} بنجاح`);
+        setStaffModalOpen(false);
+        setEditingStaff(null);
+        setStaffFormError(null);
+        await loadDashboard();
+        showToast('ok', `تم تحديث بيانات الموظف ${res.staff.full_name} بنجاح`);
       } else {
-        await apiRequest('/api/admin/staff', {
+        const res = await apiRequest<{ staff: StaffAccountRow }>('/api/admin/staff', {
           method: 'POST',
           body: JSON.stringify({
-            fullName: trimmedName,
-            username: trimmedUsername,
-            role: staffRole,
-            password: staffPassword,
-            isActive: staffIsActive,
+            fullName,
+            username,
+            role: staffForm.role,
+            password,
+            isActive: staffForm.isActive,
           }),
         });
-        showToast('ok', `تمت إضافة الموظف ${trimmedName} (${trimmedUsername}) بنجاح`);
+        setStaffModalOpen(false);
+        setStaffFormError(null);
+        await loadDashboard();
+        showToast('ok', `تمت إضافة الموظف ${res.staff.full_name} (${res.staff.username}) بنجاح`);
       }
-      setStaffModalOpen(false);
-      setEditingStaff(null);
-      setStaffPassword('');
-      await loadDashboard();
     } catch (err) {
-      showToast('err', err instanceof Error ? err.message : 'تعذر حفظ بيانات الموظف');
+      setStaffFormError(err instanceof Error ? err.message : 'تعذر حفظ بيانات الموظف');
     } finally {
       setSavingStaff(false);
     }
@@ -572,15 +597,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-navy-900" />
-              <div>
-                <h3 className="text-base font-black text-navy-950">حسابات الإدارة والموظفين (RBAC)</h3>
-                <p className="text-xs text-slate-500">إضافة حسابات موظفين جدد وتعديل صلاحياتهم وكلمات مرورهم</p>
-              </div>
+              <h3 className="text-base font-black text-navy-950">حسابات الإدارة والموظفين (RBAC)</h3>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 num-en">
+                {staffAccounts.length}
+              </span>
             </div>
             <button
               type="button"
-              onClick={openAddStaffModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-2 text-xs font-bold text-amber-300 shadow-sm hover:bg-navy-800 transition"
+              onClick={openCreateStaffModal}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-navy-900 px-4 py-2 text-xs font-black text-gold-400 shadow-sm transition hover:bg-navy-950"
             >
               <UserPlus className="h-4 w-4" />
               إضافة موظف جديد
@@ -593,31 +618,41 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
                   <th className="p-2.5 text-right font-bold">اسم المستخدم</th>
                   <th className="p-2.5 text-right font-bold">الاسم الكامل</th>
                   <th className="p-2.5 text-right font-bold">الدور الوظيفي</th>
+                  <th className="p-2.5 text-right font-bold">تاريخ الإضافة</th>
                   <th className="p-2.5 text-right font-bold">الحالة</th>
                   <th className="p-2.5 text-right font-bold">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
                 {staffAccounts.map((st) => {
-                  const isSelf = isSelfStaffAccount(st);
+                  const roleMeta = STAFF_ROLE_META[st.role] ?? {
+                    label: st.role,
+                    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+                  };
+                  const isSelf = isCurrentStaffMember(st);
+
                   return (
-                    <tr key={st.id} className="border-b border-slate-100 hover:bg-slate-50/70">
-                      <td className="p-2.5 font-bold num-en text-navy-900">{st.username}</td>
-                      <td className="p-2.5 font-bold text-slate-900">
-                        <span>{st.full_name}</span>
-                        {isSelf && (
-                          <span className="mr-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-800">
-                            حسابك الحالي
-                          </span>
-                        )}
+                    <tr key={st.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5 font-bold num-en">
+                        <div className="flex items-center gap-1.5">
+                          <span>{st.username}</span>
+                          {isSelf && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              حسابك
+                            </span>
+                          )}
+                        </div>
                       </td>
+                      <td className="p-2.5 font-bold text-navy-950">{st.full_name}</td>
                       <td className="p-2.5">
-                        <span className="font-bold text-slate-800">
-                          {STAFF_ROLE_LABELS[st.role] ?? st.role}
+                        <span
+                          className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[11px] font-bold ${roleMeta.badgeClass}`}
+                        >
+                          {roleMeta.label}
                         </span>
-                        <span className="mr-1.5 text-[10px] font-semibold text-slate-400 num-en">
-                          ({st.role})
-                        </span>
+                      </td>
+                      <td className="p-2.5 num-en text-slate-500">
+                        {st.created_at ? formatDateEn(st.created_at) : '—'}
                       </td>
                       <td className="p-2.5">
                         <StatusBadge status={st.is_active ? 'فعالة' : 'معطل'} />
@@ -627,7 +662,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
                           <button
                             type="button"
                             onClick={() => openEditStaffModal(st)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-navy-200 bg-navy-50 px-3 py-1 text-xs font-bold text-navy-900 hover:bg-navy-100"
+                            className="inline-flex items-center gap-1 rounded-lg border border-navy-200 bg-navy-50/40 px-3 py-1 text-xs font-bold text-navy-900 hover:bg-navy-100"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             تعديل
@@ -657,123 +692,123 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
         </section>
       </div>
 
-      {/* Staff Add/Edit Modal */}
       {staffModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-sm"
-          onClick={closeStaffModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="staff-modal-title"
         >
-          <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
                 {editingStaff ? (
                   <Pencil className="h-5 w-5 text-navy-900" />
                 ) : (
                   <UserPlus className="h-5 w-5 text-navy-900" />
                 )}
-                <h4 className="text-base font-black text-navy-950">
-                  {editingStaff ? `تعديل بيانات الموظف: ${editingStaff.username}` : 'إضافة موظف جديد'}
+                <h4 id="staff-modal-title" className="text-base font-black text-navy-950">
+                  {editingStaff ? `تعديل بيانات الموظف (${editingStaff.username})` : 'إضافة موظف جديد'}
                 </h4>
               </div>
               <button
                 type="button"
                 onClick={closeStaffModal}
                 disabled={savingStaff}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                 aria-label="إغلاق"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveStaff} className="space-y-4 text-sm">
+            <form onSubmit={handleSaveStaff} className="space-y-4">
+              {staffFormError && (
+                <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-bold text-rose-800">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{staffFormError}</span>
+                </div>
+              )}
+
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  الاسم الكامل للموظف *
-                </label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">الاسم الكامل</label>
                 <input
                   type="text"
                   required
-                  value={staffFullName}
-                  onChange={(e) => setStaffFullName(e.target.value)}
-                  placeholder="مثال: أحمد كريم (المجهز الثاني)"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold focus:border-navy-900 focus:outline-none"
+                  value={staffForm.fullName}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                  placeholder="مثال: أحمد كريم الشمري"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-navy-900 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  اسم المستخدم (للدخول) *
-                </label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">اسم المستخدم للدخول</label>
                 <input
                   type="text"
-                  dir="ltr"
                   required
-                  value={staffUsername}
-                  onChange={(e) => setStaffUsername(e.target.value)}
-                  placeholder="ahmad.supplier"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold num-en text-left focus:border-navy-900 focus:outline-none"
+                  dir="ltr"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={staffForm.username}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, username: e.target.value }))}
+                  placeholder="staff_username"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm num-en focus:border-navy-900 focus:outline-none"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  أحرف إنجليزية وأرقام والرموز (._-) فقط بدون مسافات
+                  أحرف إنجليزية وأرقام والرموز (<span className="num-en">. _ -</span>) فقط (3 أحرف على الأقل)
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  الدور الوظيفي (الصلاحية) *
-                </label>
+                <label className="mb-1 block text-xs font-bold text-slate-700">الدور الوظيفي (الصلاحية)</label>
                 <select
-                  value={staffRole}
-                  onChange={(e) => setStaffRole(e.target.value as StaffRole)}
-                  disabled={Boolean(editingStaff && isSelfStaffAccount(editingStaff))}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold focus:border-navy-900 focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
+                  value={staffForm.role}
+                  disabled={Boolean(editingStaff && isCurrentStaffMember(editingStaff))}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, role: e.target.value as StaffRole }))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:bg-slate-100 disabled:text-slate-500 focus:border-navy-900 focus:outline-none"
                 >
-                  {(Object.keys(STAFF_ROLE_LABELS) as StaffRole[]).map((roleKey) => (
-                    <option key={roleKey} value={roleKey}>
-                      {STAFF_ROLE_LABELS[roleKey]}
-                    </option>
-                  ))}
+                  <option value="SUPPLIER">المجهز / الإداري (SUPPLIER)</option>
+                  <option value="ACCOUNTANT">المحاسب والمحفظة (ACCOUNTANT)</option>
+                  <option value="PROCUREMENT">مسؤول المشتريات (PROCUREMENT)</option>
+                  <option value="SUPER_ADMIN">مشرف النظام العام (SUPER_ADMIN)</option>
                 </select>
-                {editingStaff && isSelfStaffAccount(editingStaff) && (
-                  <p className="mt-1 text-[11px] text-amber-700 font-semibold">
-                    لا يمكن تغيير صلاحية حسابك الحالي أثناء تسجيل الدخول
-                  </p>
-                )}
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {editingStaff ? 'كلمة المرور الجديدة (اختياري)' : 'كلمة المرور *'}
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  {editingStaff ? 'كلمة مرور جديدة (اتركها فارغة للإبقاء على الحالية)' : 'كلمة المرور'}
                 </label>
                 <input
                   type="password"
-                  dir="ltr"
                   required={!editingStaff}
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder={
-                    editingStaff ? 'اتركه فارغاً للإبقاء على كلمة المرور الحالية' : '6 أحرف أو أكثر'
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold num-en text-left focus:border-navy-900 focus:outline-none"
+                  dir="ltr"
+                  value={staffForm.password}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, password: e.target.value }))}
+                  placeholder={editingStaff ? '•••••••• (اختياري)' : '6 أحرف على الأقل'}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm num-en focus:border-navy-900 focus:outline-none"
                 />
               </div>
 
-              <label className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-700">
                 <input
                   type="checkbox"
-                  checked={staffIsActive}
-                  disabled={Boolean(editingStaff && isSelfStaffAccount(editingStaff))}
-                  onChange={(e) => setStaffIsActive(e.target.checked)}
+                  checked={staffForm.isActive}
+                  disabled={Boolean(editingStaff && isCurrentStaffMember(editingStaff))}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, isActive: e.target.checked }))}
                   className="h-4 w-4 rounded border-slate-300 text-navy-900 focus:ring-navy-900"
                 />
-                <span>الحساب فعال ويمكن للموظف تسجيل الدخول فوراً</span>
+                <span>الحساب مفعّل ويمكنه تسجيل الدخول</span>
               </label>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              {editingStaff && isCurrentStaffMember(editingStaff) && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-800">
+                  ملاحظة: لا يمكنك تعطيل حسابك الحالي أو تغيير صلاحيته أثناء تسجيل الدخول.
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={closeStaffModal}
@@ -785,14 +820,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ principal, onLogout })
                 <button
                   type="submit"
                   disabled={savingStaff}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-900 px-5 py-2 text-xs font-bold text-amber-300 hover:bg-navy-800 disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-900 px-5 py-2 text-xs font-black text-gold-400 shadow-sm hover:bg-navy-950 disabled:opacity-60"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {savingStaff
-                    ? 'جاري الحفظ...'
-                    : editingStaff
-                      ? 'حفظ التعديلات'
-                      : 'إضافة الموظف'}
+                  {savingStaff ? 'جاري الحفظ...' : editingStaff ? 'حفظ التعديلات' : 'إضافة الموظف'}
                 </button>
               </div>
             </form>

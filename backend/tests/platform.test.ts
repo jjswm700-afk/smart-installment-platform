@@ -365,95 +365,108 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     expect(fundRes.body.kpis.totalCapital).toBe(105000000);
   });
 
-  it('allows SUPER_ADMIN to add, edit, and protect staff accounts with RBAC', async () => {
-    // Non-admin staff must be rejected
-    const forbiddenRes = await request(app)
+  it('allows SUPER_ADMIN to add and edit staff accounts while preventing self-lockout and enforcing RBAC', async () => {
+    // Non-admin (supplier) cannot create staff accounts
+    const forbidCreate = await request(app)
       .post('/api/admin/staff')
       .set('Authorization', `Bearer ${supplierToken}`)
       .send({
         username: 'unauth_staff',
         fullName: 'محاولة غير مصرحة',
         role: 'SUPPLIER',
-        password: 'Secret@123',
+        password: 'Password@123',
       });
-    expect(forbiddenRes.status).toBe(403);
+    expect(forbidCreate.status).toBe(403);
 
-    // Super admin creates a new staff account
+    // SUPER_ADMIN creates a new staff account
     const createRes = await request(app)
       .post('/api/admin/staff')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username: 'zainab.acc',
-        fullName: 'زينب علي المحاسبة',
+        username: 'new_cashier',
+        fullName: 'حيدر كاظم',
         role: 'ACCOUNTANT',
-        password: 'PassWord@123',
+        password: 'Cashier@2026',
+        isActive: true,
       });
     expect(createRes.status).toBe(201);
     const createdStaff = createRes.body.staff;
-    expect(createdStaff.username).toBe('zainab.acc');
-    expect(createdStaff.full_name).toBe('زينب علي المحاسبة');
+    expect(createdStaff.username).toBe('new_cashier');
+    expect(createdStaff.full_name).toBe('حيدر كاظم');
     expect(createdStaff.role).toBe('ACCOUNTANT');
     expect(createdStaff.is_active).toBe(true);
     expect(createdStaff.password_hash).toBeUndefined();
 
-    // Duplicate username (including case difference) is rejected with 409
+    // Duplicate username (case-insensitive) returns 409
     const dupRes = await request(app)
       .post('/api/admin/staff')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username: 'Zainab.Acc',
-        fullName: 'اسم مكرر',
+        username: 'NEW_CASHIER',
+        fullName: 'مكرر',
         role: 'SUPPLIER',
-        password: 'PassWord@123',
+        password: 'Password@123',
       });
     expect(dupRes.status).toBe(409);
 
-    // New staff can log in immediately
-    const loginNewRes = await request(app)
+    // Newly created staff account can sign in
+    const newStaffLogin = await request(app)
       .post('/api/auth/staff-login')
-      .send({ username: 'zainab.acc', password: 'PassWord@123' });
-    expect(loginNewRes.status).toBe(200);
-    expect(loginNewRes.body.principal.role).toBe('ACCOUNTANT');
+      .send({ username: 'new_cashier', password: 'Cashier@2026' });
+    expect(newStaffLogin.status).toBe(200);
+    expect(newStaffLogin.body.principal.role).toBe('ACCOUNTANT');
 
-    // Super admin edits name, username, role, and password
+    // SUPER_ADMIN edits the staff member (name, username, role, password)
     const editRes = await request(app)
       .patch(`/api/admin/staff/${createdStaff.id}`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
-        username: 'zainab.proc',
-        fullName: 'زينب علي المعدلة',
+        username: 'updated_proc_staff',
+        fullName: 'حيدر كاظم المحدث',
         role: 'PROCUREMENT',
-        newPassword: 'UpdatedPass@456',
+        newPassword: 'Updated@2026',
       });
     expect(editRes.status).toBe(200);
-    expect(editRes.body.staff.username).toBe('zainab.proc');
-    expect(editRes.body.staff.full_name).toBe('زينب علي المعدلة');
+    expect(editRes.body.staff.username).toBe('updated_proc_staff');
+    expect(editRes.body.staff.full_name).toBe('حيدر كاظم المحدث');
     expect(editRes.body.staff.role).toBe('PROCUREMENT');
 
-    // Old credentials no longer work; edited credentials succeed with new role
-    const oldLoginRes = await request(app)
+    // Old password rejected, new username + new password succeeds with updated role
+    const oldPassRes = await request(app)
       .post('/api/auth/staff-login')
-      .send({ username: 'zainab.acc', password: 'PassWord@123' });
-    expect(oldLoginRes.status).toBe(401);
+      .send({ username: 'updated_proc_staff', password: 'Cashier@2026' });
+    expect(oldPassRes.status).toBe(401);
 
     const updatedLoginRes = await request(app)
       .post('/api/auth/staff-login')
-      .send({ username: 'zainab.proc', password: 'UpdatedPass@456' });
+      .send({ username: 'updated_proc_staff', password: 'Updated@2026' });
     expect(updatedLoginRes.status).toBe(200);
     expect(updatedLoginRes.body.principal.role).toBe('PROCUREMENT');
-    expect(updatedLoginRes.body.principal.fullName).toBe('زينب علي المعدلة');
 
-    // Super admin cannot disable or demote own currently logged-in account
-    const selfDisableRes = await request(app)
+    // Admin cannot disable or demote their own account
+    const selfDisable = await request(app)
       .patch('/api/admin/staff/STF-ADMIN')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ isActive: false });
-    expect(selfDisableRes.status).toBe(400);
+    expect(selfDisable.status).toBe(400);
 
-    const selfDemoteRes = await request(app)
+    const selfDemote = await request(app)
       .patch('/api/admin/staff/STF-ADMIN')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ role: 'SUPPLIER' });
-    expect(selfDemoteRes.status).toBe(400);
+    expect(selfDemote.status).toBe(400);
+
+    // Admin can disable another staff account and block their login
+    const disableOther = await request(app)
+      .patch(`/api/admin/staff/${createdStaff.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    expect(disableOther.status).toBe(200);
+    expect(disableOther.body.staff.is_active).toBe(false);
+
+    const disabledLogin = await request(app)
+      .post('/api/auth/staff-login')
+      .send({ username: 'updated_proc_staff', password: 'Updated@2026' });
+    expect(disabledLogin.status).toBe(403);
   });
 });

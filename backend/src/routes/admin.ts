@@ -8,6 +8,29 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createUploaders } from '../middleware/upload.js';
 import { env } from '../config/env.js';
 
+const STAFF_ROLES = ['SUPPLIER', 'ACCOUNTANT', 'PROCUREMENT', 'SUPER_ADMIN'] as const;
+type StaffRole = (typeof STAFF_ROLES)[number];
+const STAFF_SELECT_COLUMNS = 'id, username, full_name, role, is_active, created_at';
+
+const staffUsernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل')
+  .max(80, 'اسم المستخدم طويل جداً')
+  .regex(/^[a-zA-Z0-9._-]+$/, 'اسم المستخدم يقبل أحرف إنجليزية وأرقام والرموز (. _ -) فقط');
+
+async function isStaffUsernameTaken(db: DbAdapter, username: string, excludeId?: string): Promise<boolean> {
+  const existing = excludeId
+    ? await db.query<{ id: string }>(
+        'SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1) AND id <> $2',
+        [username, excludeId],
+      )
+    : await db.query<{ id: string }>('SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1)', [
+        username,
+      ]);
+  return existing.rows.length > 0;
+}
+
 async function getNextUserId(tx: DbClient): Promise<string> {
   const res = await tx.query<{ user_id: string }>('SELECT user_id FROM users');
   let maxNum = 1000;
@@ -311,35 +334,15 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
     }
   });
 
-  const STAFF_ROLES = ['SUPPLIER', 'ACCOUNTANT', 'PROCUREMENT', 'SUPER_ADMIN'] as const;
-
-  const staffUsernameSchema = z
-    .string()
-    .trim()
-    .min(3, 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل')
-    .max(80, 'اسم المستخدم طويل جداً')
-    .regex(/^[a-zA-Z0-9._-]+$/, 'اسم المستخدم يقبل أحرفاً إنجليزية وأرقاماً و(._-) بدون مسافات');
-
-  const staffFullNameSchema = z
-    .string()
-    .trim()
-    .min(2, 'الاسم الكامل يجب أن يكون حرفين على الأقل')
-    .max(150, 'الاسم الكامل طويل جداً');
-
-  const staffPasswordSchema = z
-    .string()
-    .min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل')
-    .max(100, 'كلمة المرور طويلة جداً');
-
   router.post('/staff', async (req, res, next) => {
     try {
       const parsed = z
         .object({
           username: staffUsernameSchema,
-          fullName: staffFullNameSchema,
-          role: z.enum(STAFF_ROLES, { message: 'يرجى اختيار دور وظيفي صحيح' }),
-          password: staffPasswordSchema,
-          isActive: z.boolean().optional().default(true),
+          fullName: z.string().trim().min(2, 'الاسم الكامل إجباري (حرفان على الأقل)').max(150),
+          role: z.enum(STAFF_ROLES, { errorMap: () => ({ message: 'الدور الوظيفي غير صالح' }) }),
+          password: z.string().min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل').max(128),
+          isActive: z.boolean().optional(),
         })
         .safeParse(req.body);
 
@@ -348,31 +351,23 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
         return;
       }
 
-      const { username, fullName, role, password, isActive } = parsed.data;
-
-      const existing = await db.query<{ id: string }>(
-        'SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1)',
-        [username],
-      );
-      if (existing.rows.length > 0) {
-        res.status(409).json({ error: 'اسم المستخدم مستخدم مسبقاً' });
+      if (await isStaffUsernameTaken(db, parsed.data.username)) {
+        res.status(409).json({ error: 'اسم المستخدم مسجل مسبقاً' });
         return;
       }
 
-      const id = `STF-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-      const passwordHash = await bcrypt.hash(password, 10);
+      const id = `STF-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+      const hash = await bcrypt.hash(parsed.data.password, 10);
+      const isActive = parsed.data.isActive ?? true;
 
-      await db.query(
+      const inserted = await db.query(
         `INSERT INTO staff_accounts (id, username, password_hash, full_name, role, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [id, username, passwordHash, fullName, role, isActive],
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING ${STAFF_SELECT_COLUMNS}`,
+        [id, parsed.data.username, hash, parsed.data.fullName, parsed.data.role, isActive],
       );
 
-      const created = await db.query(
-        'SELECT id, username, full_name, role, is_active, created_at FROM staff_accounts WHERE id = $1',
-        [id],
-      );
-      res.status(201).json({ staff: created.rows[0] });
+      res.status(201).json({ staff: inserted.rows[0] });
     } catch (err) {
       next(err);
     }
@@ -383,16 +378,10 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
       const parsed = z
         .object({
           username: staffUsernameSchema.optional(),
-          fullName: staffFullNameSchema.optional(),
-          role: z.enum(STAFF_ROLES, { message: 'يرجى اختيار دور وظيفي صحيح' }).optional(),
+          fullName: z.string().trim().min(2, 'الاسم الكامل إجباري (حرفان على الأقل)').max(150).optional(),
+          role: z.enum(STAFF_ROLES, { errorMap: () => ({ message: 'الدور الوظيفي غير صالح' }) }).optional(),
           isActive: z.boolean().optional(),
-          newPassword: z.preprocess(
-            (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
-            staffPasswordSchema.optional(),
-          ),
-        })
-        .refine((data) => Object.values(data).some((v) => v !== undefined), {
-          message: 'يرجى تحديد حقل واحد على الأقل للتحديث',
+          newPassword: z.string().min(6, 'كلمة المرور يجب أن تكون 6 أحرف على الأقل').max(128).optional(),
         })
         .safeParse(req.body);
 
@@ -401,93 +390,57 @@ export function createAdminRouter(db: DbAdapter, uploadDir = env.uploadDir): Rou
         return;
       }
 
-      const targetId = req.params.id;
-      const currentRes = await db.query<{
+      const existingRes = await db.query<{
         id: string;
         username: string;
         full_name: string;
-        role: (typeof STAFF_ROLES)[number];
+        role: StaffRole;
         is_active: boolean;
-      }>('SELECT id, username, full_name, role, is_active FROM staff_accounts WHERE id = $1', [targetId]);
+      }>('SELECT id, username, full_name, role, is_active FROM staff_accounts WHERE id = $1', [req.params.id]);
 
-      const currentStaff = currentRes.rows[0];
-      if (!currentStaff) {
+      const existing = existingRes.rows[0];
+      if (!existing) {
         res.status(404).json({ error: 'الحساب الإداري غير موجود' });
         return;
       }
 
-      const { username, fullName, role, isActive, newPassword } = parsed.data;
-      const isSelf = req.auth?.staffId === targetId || req.auth?.sub === targetId;
-
-      if (isSelf && isActive === false) {
+      const actorId = req.auth?.staffId || req.auth?.sub;
+      const isSelf = actorId === existing.id;
+      if (isSelf && parsed.data.isActive === false) {
         res.status(400).json({ error: 'لا يمكنك تعطيل حسابك الحالي أثناء تسجيل الدخول' });
         return;
       }
-      if (isSelf && role && role !== 'SUPER_ADMIN') {
-        res.status(400).json({ error: 'لا يمكنك تغيير صلاحية حسابك الحالي من مشرف نظام' });
+      if (isSelf && parsed.data.role !== undefined && parsed.data.role !== 'SUPER_ADMIN') {
+        res.status(400).json({ error: 'لا يمكنك تغيير صلاحية حسابك الحالي' });
         return;
       }
 
-      const removingSuperAdmin =
-        currentStaff.role === 'SUPER_ADMIN' &&
-        currentStaff.is_active &&
-        (isActive === false || (role !== undefined && role !== 'SUPER_ADMIN'));
-      if (removingSuperAdmin) {
-        const activeAdminsRes = await db.query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM staff_accounts WHERE role = 'SUPER_ADMIN' AND is_active = TRUE`,
-        );
-        if (Number(activeAdminsRes.rows[0]?.cnt ?? 0) <= 1) {
-          res.status(400).json({ error: 'يجب الإبقاء على حساب مشرف نظام فعال واحد على الأقل' });
-          return;
-        }
+      if (parsed.data.username !== undefined && (await isStaffUsernameTaken(db, parsed.data.username, existing.id))) {
+        res.status(409).json({ error: 'اسم المستخدم مسجل مسبقاً لحساب آخر' });
+        return;
       }
 
-      if (username !== undefined) {
-        const dup = await db.query<{ id: string }>(
-          'SELECT id FROM staff_accounts WHERE LOWER(username) = LOWER($1) AND id <> $2',
-          [username, targetId],
-        );
-        if (dup.rows.length > 0) {
-          res.status(409).json({ error: 'اسم المستخدم مستخدم مسبقاً لحساب آخر' });
-          return;
-        }
-      }
+      const nextUsername = parsed.data.username ?? existing.username;
+      const nextFullName = parsed.data.fullName ?? existing.full_name;
+      const nextRole = parsed.data.role ?? existing.role;
+      const nextIsActive = parsed.data.isActive ?? existing.is_active;
 
-      const setClauses: string[] = [];
-      const values: unknown[] = [];
+      const values: unknown[] = [nextUsername, nextFullName, nextRole, nextIsActive];
+      let passwordClause = '';
+      if (parsed.data.newPassword) {
+        values.push(await bcrypt.hash(parsed.data.newPassword, 10));
+        passwordClause = `, password_hash = $${values.length}`;
+      }
+      values.push(existing.id);
 
-      if (username !== undefined) {
-        values.push(username);
-        setClauses.push(`username = $${values.length}`);
-      }
-      if (fullName !== undefined) {
-        values.push(fullName);
-        setClauses.push(`full_name = $${values.length}`);
-      }
-      if (role !== undefined) {
-        values.push(role);
-        setClauses.push(`role = $${values.length}`);
-      }
-      if (isActive !== undefined) {
-        values.push(isActive);
-        setClauses.push(`is_active = $${values.length}`);
-      }
-      if (newPassword !== undefined) {
-        const hash = await bcrypt.hash(newPassword, 10);
-        values.push(hash);
-        setClauses.push(`password_hash = $${values.length}`);
-      }
-
-      values.push(targetId);
-      await db.query(
-        `UPDATE staff_accounts SET ${setClauses.join(', ')} WHERE id = $${values.length}`,
+      const updated = await db.query(
+        `UPDATE staff_accounts
+         SET username = $1, full_name = $2, role = $3, is_active = $4${passwordClause}
+         WHERE id = $${values.length}
+         RETURNING ${STAFF_SELECT_COLUMNS}`,
         values,
       );
 
-      const updated = await db.query(
-        'SELECT id, username, full_name, role, is_active, created_at FROM staff_accounts WHERE id = $1',
-        [targetId],
-      );
       res.json({ staff: updated.rows[0] });
     } catch (err) {
       next(err);

@@ -136,7 +136,7 @@ export function createAuthRouter(db: DbAdapter): Router {
         full_name: string;
         role: 'SUPPLIER' | 'ACCOUNTANT' | 'PROCUREMENT' | 'SUPER_ADMIN';
         is_active: boolean;
-      }>('SELECT id, username, password_hash, full_name, role, is_active FROM staff_accounts WHERE username = $1', [
+      }>('SELECT id, username, password_hash, full_name, role, is_active FROM staff_accounts WHERE LOWER(username) = LOWER($1)', [
         parsed.data.username,
       ]);
 
