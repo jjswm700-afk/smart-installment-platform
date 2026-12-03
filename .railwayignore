@@ -1,0 +1,14 @@
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.git/
+.env
+.env.*
+backend/.pglite-data/
+backend/uploads/
+uploads/
+android-app/
+releases/
+*.apk
+*.log
