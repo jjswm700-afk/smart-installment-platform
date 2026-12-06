@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ShoppingBag,
+  Store,
   ShoppingCart,
   ClipboardList,
-  PackagePlus,
+  FilePlus2,
   Wallet,
   Search,
-  Filter,
+  SlidersHorizontal,
   RotateCcw,
-  UserCog,
   Plus,
   Minus,
   Trash2,
@@ -19,7 +18,7 @@ import {
   Bell,
   AlertTriangle,
 } from 'lucide-react';
-import { PortalLayout } from '../components/layout/PortalLayout';
+import { CustomerLayout } from '../components/layout/CustomerLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ReceiptModal } from '../components/common/ReceiptModal';
 import { apiRequest } from '../lib/api';
@@ -63,6 +62,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   const [colorFilter, setColorFilter] = useState('');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Selected color per product card
   const [cardColors, setCardColors] = useState<Record<string, string>>({});
@@ -177,6 +179,9 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
   useEffect(() => {
     void loadCatalog();
     void loadAccountData();
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
   }, []);
 
   const linkedSubcategories = useMemo(() => {
@@ -301,7 +306,36 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     }
   }
 
+  function handleSearchChange(val: string) {
+    setSearch(val);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => {
+      void loadCatalog({
+        search: val,
+        categoryId,
+        subcategoryId,
+        color: colorFilter,
+        minPrice,
+        maxPrice,
+      });
+    }, 260);
+  }
+
+  function handleCategoryPillClick(nextCatId: string) {
+    setCategoryId(nextCatId);
+    setSubcategoryId('');
+    void loadCatalog({
+      search,
+      categoryId: nextCatId,
+      subcategoryId: '',
+      color: colorFilter,
+      minPrice,
+      maxPrice,
+    });
+  }
+
   function resetFilters() {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     setSearch('');
     setCategoryId('');
     setSubcategoryId('');
@@ -311,267 +345,293 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     void loadCatalog({ search: '', categoryId: '', subcategoryId: '', color: '', minPrice: '', maxPrice: '' });
   }
 
+  const hasAdvancedFilters = Boolean(subcategoryId || colorFilter || minPrice || maxPrice);
+
+  const storeStickyFilterBar = (
+    <section className="sticky top-14 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 py-2.5 shadow-sm">
+      <div className="mx-auto max-w-7xl space-y-2">
+        {/* Row 1: Search Input + Compact Filter Drawer Toggle */}
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+                  void loadCatalog();
+                }
+              }}
+              placeholder="ابحث باسم المادة أو المواصفات..."
+              className="w-full pr-8 pl-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-navy-950 outline-none focus:bg-white focus:border-gold-500"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            className="relative px-3 py-2 rounded-xl bg-navy-950 text-gold-400 text-xs font-black flex items-center gap-1.5 shrink-0 shadow hover:bg-navy-900"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>فلترة</span>
+            {hasAdvancedFilters && <span className="w-2 h-2 rounded-full bg-gold-400" />}
+          </button>
+        </div>
+
+        {/* Row 2: Horizontal Scrollable Category Pills (No Count Badges) */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button
+            type="button"
+            onClick={() => handleCategoryPillClick('')}
+            className={`px-3 py-1 rounded-full text-[11px] whitespace-nowrap transition ${
+              categoryId === ''
+                ? 'bg-navy-950 text-gold-400 font-black shadow-sm'
+                : 'bg-slate-100 text-slate-700 font-bold hover:bg-slate-200'
+            }`}
+          >
+            الكل
+          </button>
+          {categories.map((c) => {
+            const active = categoryId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleCategoryPillClick(c.id)}
+                className={`px-3 py-1 rounded-full text-[11px] whitespace-nowrap transition ${
+                  active
+                    ? 'bg-navy-950 text-gold-400 font-black shadow-sm'
+                    : 'bg-slate-100 text-slate-700 font-bold hover:bg-slate-200'
+                }`}
+              >
+                {c.name}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collapsible Advanced Filters Panel */}
+        {showAdvancedFilters && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 animate-fade">
+            <select
+              aria-label="الصنف الفرعي"
+              value={subcategoryId}
+              onChange={(e) => {
+                const nextSub = e.target.value;
+                setSubcategoryId(nextSub);
+                void loadCatalog({
+                  search,
+                  categoryId,
+                  subcategoryId: nextSub,
+                  color: colorFilter,
+                  minPrice,
+                  maxPrice,
+                });
+              }}
+              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-navy-950 focus:border-gold-500 focus:outline-none"
+            >
+              <option value="">كل الأصناف الفرعية</option>
+              {linkedSubcategories.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="اللون المتوفر"
+              value={colorFilter}
+              onChange={(e) => {
+                const nextColor = e.target.value;
+                setColorFilter(nextColor);
+                void loadCatalog({
+                  search,
+                  categoryId,
+                  subcategoryId,
+                  color: nextColor,
+                  minPrice,
+                  maxPrice,
+                });
+              }}
+              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50 text-navy-950 focus:border-gold-500 focus:outline-none"
+            >
+              <option value="">كل الألوان المتوفرة</option>
+              {availableColors.map((col) => (
+                <option key={col} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+
+            <input
+              type="number"
+              dir="ltr"
+              value={minPrice}
+              onChange={(e) => setMinPrice(e.target.value)}
+              placeholder="السعر من (د.ع)"
+              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold num-en bg-slate-50 focus:border-gold-500 focus:outline-none"
+            />
+            <input
+              type="number"
+              dir="ltr"
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              placeholder="السعر إلى (د.ع)"
+              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold num-en bg-slate-50 focus:border-gold-500 focus:outline-none"
+            />
+
+            <div className="col-span-2 sm:col-span-4 flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+              >
+                <RotateCcw className="h-3 w-3" />
+                إعادة ضبط
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void loadCatalog();
+                  setShowAdvancedFilters(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-navy-950 px-4 py-1.5 text-[11px] font-black text-gold-400 hover:bg-navy-900"
+              >
+                <Search className="h-3 w-3" />
+                تطبيق
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+
   return (
-    <PortalLayout
+    <CustomerLayout
       principal={principal}
-      roleTitle="بوابة المشتري"
       activeTab={activeTab}
       onTabChange={(id) => setActiveTab(id as typeof activeTab)}
       onLogout={onLogout}
       unreadNotifications={unreadCount}
       onOpenNotifications={handleOpenNotifications}
-      headerExtra={
-        <button
-          type="button"
-          onClick={() => {
-            setProfileName(principal.fullName || '');
-            setProfilePhone(principal.phone || '');
-            setProfileOpen(true);
-          }}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-navy-900 border border-gold-500/40 px-3 py-2 text-xs font-bold text-gold-400 hover:bg-navy-800"
-        >
-          <UserCog className="h-4 w-4" />
-          <span>تحديث البيانات الشخصية</span>
-        </button>
-      }
+      onOpenProfile={() => {
+        setProfileName(principal.fullName || '');
+        setProfilePhone(principal.phone || '');
+        setProfileOpen(true);
+      }}
+      showProfileBanner={(!principal.fullName || !principal.phone) && !bannerDismissed}
+      onDismissProfileBanner={() => setBannerDismissed(true)}
+      stickyTopContent={activeTab === 'store' ? storeStickyFilterBar : undefined}
       tabs={[
-        { id: 'store', label: 'المتجر والكتالوج', icon: <ShoppingBag className="h-4 w-4" /> },
-        { id: 'cart', label: 'سلة الشراء', icon: <ShoppingCart className="h-4 w-4" />, badge: cartCount },
-        { id: 'orders', label: 'طلباتي ومواعيد المراجعة', icon: <ClipboardList className="h-4 w-4" />, badge: orders.length },
-        { id: 'missing', label: 'طلب مادة غير موجودة', icon: <PackagePlus className="h-4 w-4" /> },
-        { id: 'wallet', label: 'محفظة الأقساط (للعرض فقط)', icon: <Wallet className="h-4 w-4" /> },
+        { id: 'store', label: 'الكتالوج', icon: <Store className="w-5 h-5" /> },
+        { id: 'cart', label: 'السلة', icon: <ShoppingCart className="w-5 h-5" />, badge: cartCount },
+        { id: 'orders', label: 'طلباتي', icon: <ClipboardList className="w-5 h-5" />, badge: orders.length },
+        { id: 'missing', label: 'اطلب مادة', icon: <FilePlus2 className="w-5 h-5" /> },
+        { id: 'wallet', label: 'المحفظة', icon: <Wallet className="w-5 h-5" /> },
       ]}
     >
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold shadow-sm ${
+          className={`mb-3 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-bold shadow-sm ${
             toast.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-rose-200 bg-rose-50 text-rose-800'
           }`}
         >
-          {toast.type === 'ok' ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <AlertTriangle className="h-5 w-5 text-rose-600" />}
+          {toast.type === 'ok' ? <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> : <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />}
           <span>{toast.text}</span>
         </div>
       )}
 
-      {/* Reminder banner if customer hasn't entered their name/phone yet */}
-      {(!principal.fullName || !principal.phone) && (
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-400 bg-amber-50 px-5 py-3.5 text-navy-950 shadow-sm">
-          <div className="flex items-center gap-2.5 text-sm font-bold">
-            <UserCog className="h-5 w-5 text-gold-600" />
-            <span>بطاقتك صادرة حديثاً برقمها فقط — يرجى تحديث الاسم الكامل ورقم الواتساب لاستلام إشعارات الطلبات والأقساط.</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="rounded-xl bg-navy-950 px-4 py-2 text-xs font-extrabold text-gold-400 hover:bg-navy-900"
-          >
-            إكمال البيانات الآن
-          </button>
-        </div>
-      )}
-
-      {/* TAB 1: STORE & ADVANCED FILTERS */}
+      {/* TAB 1: COMPACT MOBILE-FIRST STORE CATALOG GRID */}
       {activeTab === 'store' && (
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Filter className="h-5 w-5 text-gold-500" />
-                <h2 className="text-base font-black text-navy-950">البحث والفلترة المتقدمة في الكتالوج</h2>
-              </div>
-              <span className="rounded-full bg-navy-950 px-3 py-1 text-xs font-bold text-gold-400">
-                كتالوج المواد المتاحة للتقسيط
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-6">
-              <div className="lg:col-span-2 relative">
-                <Search className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="ابحث باسم المادة أو المواصفات..."
-                  className="w-full rounded-xl border border-slate-300 py-2.5 pr-9 pl-3 text-sm focus:border-gold-500 focus:outline-none"
-                />
-              </div>
-
-              <select
-                value={categoryId}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setCategoryId(val);
-                  setSubcategoryId('');
-                }}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:border-gold-500 focus:outline-none"
-              >
-                <option value="">كل الأصناف الرئيسية</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={subcategoryId}
-                onChange={(e) => setSubcategoryId(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:border-gold-500 focus:outline-none"
-              >
-                <option value="">كل الأصناف الفرعية</option>
-                {linkedSubcategories.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                value={colorFilter}
-                onChange={(e) => setColorFilter(e.target.value)}
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold focus:border-gold-500 focus:outline-none"
-              >
-                <option value="">كل الألوان المتوفرة</option>
-                {availableColors.map((col) => (
-                  <option key={col} value={col}>
-                    {col}
-                  </option>
-                ))}
-              </select>
-
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  dir="ltr"
-                  value={minPrice}
-                  onChange={(e) => setMinPrice(e.target.value)}
-                  placeholder="من (د.ع)"
-                  className="w-1/2 rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs font-bold num-en focus:border-gold-500 focus:outline-none"
-                />
-                <input
-                  type="number"
-                  dir="ltr"
-                  value={maxPrice}
-                  onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder="إلى (د.ع)"
-                  className="w-1/2 rounded-xl border border-slate-300 px-2.5 py-2.5 text-xs font-bold num-en focus:border-gold-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                إعادة ضبط الفلاتر
-              </button>
-              <button
-                type="button"
-                onClick={() => void loadCatalog()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-navy-950 px-5 py-2 text-xs font-extrabold text-gold-400 hover:bg-navy-900"
-              >
-                <Search className="h-3.5 w-3.5" />
-                تطبيق البحث والفلترة
-              </button>
-            </div>
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-[11px] px-0.5">
+            <span className="font-black text-navy-950">المواد المتاحة للتقسيط</span>
+            <span className="text-slate-500 font-bold">اضغط على الصورة للتفاصيل</span>
           </div>
 
           {loadingCatalog ? (
-            <div className="rounded-2xl bg-white p-12 text-center text-sm font-bold text-slate-500">
-              جاري تحميل كافة مواد الكتالوج...
+            <div className="rounded-2xl bg-white p-10 text-center text-sm font-bold text-slate-500">
+              جاري تحميل مواد الكتالوج...
             </div>
           ) : products.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
-              <p className="text-base font-bold text-slate-700">لم يتم العثور على مواد تطابق بحثك</p>
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-700">لم يتم العثور على مواد تطابق بحثك</p>
               <button
                 type="button"
                 onClick={() => setActiveTab('missing')}
-                className="rounded-xl bg-gold-500 px-5 py-2.5 text-xs font-black text-navy-950"
+                className="rounded-xl bg-gold-500 px-5 py-2 text-xs font-black text-navy-950"
               >
                 اطلب توفير مادة غير موجودة من مسؤول المشتريات
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-3.5">
               {products.map((product) => {
                 const selectedColor = cardColors[product.id] || product.colors[0] || 'افتراضي';
                 return (
                   <div
                     key={product.id}
-                    className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-gold-400 hover:shadow-lg"
+                    className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-gold-400 hover:shadow-md"
                   >
-                    {/* Clicking product image opens full detail modal */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDetailProduct(product);
-                        setDetailColor(selectedColor);
-                        setDetailQty(1);
-                      }}
-                      className="relative h-52 w-full overflow-hidden bg-slate-100 focus:outline-none"
-                      title="انقر لعرض التفاصيل والمواصفات الكاملة"
-                    >
-                      <img
-                        src={product.image_url}
-                        alt={product.title}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                      />
-                      <span className="absolute bottom-2 left-2 rounded-lg bg-navy-950/80 px-2.5 py-1 text-[10px] font-bold text-gold-400 backdrop-blur">
-                        انقر للتفاصيل الكاملة
-                      </span>
-                    </button>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDetailProduct(product);
+                          setDetailColor(selectedColor);
+                          setDetailQty(1);
+                        }}
+                        className="relative h-28 sm:h-40 w-full overflow-hidden bg-slate-100 focus:outline-none block"
+                        title="انقر لعرض التفاصيل والمواصفات الكاملة"
+                      >
+                        <img
+                          src={product.image_url}
+                          alt={product.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        <span className="absolute top-1.5 right-1.5 rounded-lg bg-navy-950/85 px-2 py-0.5 text-[9px] font-bold text-gold-400 backdrop-blur">
+                          {product.subcategory_name || product.category_name}
+                        </span>
+                      </button>
 
-                    <div className="flex flex-1 flex-col p-4 space-y-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-slate-500">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-navy-900">{product.category_name}</span>
-                          <span>/</span>
-                          <span>{product.subcategory_name}</span>
-                        </div>
-                        <h3 className="line-clamp-2 text-sm font-extrabold text-navy-950 leading-snug">
+                      <div className="p-2.5 space-y-1.5">
+                        <h3 className="line-clamp-2 text-[11px] sm:text-xs font-black text-navy-950 leading-snug">
                           {product.title}
                         </h3>
-                      </div>
-
-                      <div className="mt-auto space-y-2.5 pt-2 border-t border-slate-100">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-xs font-bold text-slate-600">اللون:</label>
-                          <select
-                            value={selectedColor}
-                            onChange={(e) => setCardColors((prev) => ({ ...prev, [product.id]: e.target.value }))}
-                            className="flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-navy-950 focus:border-gold-500 focus:outline-none"
-                          >
-                            {(product.colors.length > 0 ? product.colors : ['افتراضي']).map((col) => (
-                              <option key={col} value={col}>
-                                {col}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-slate-500">سعر التقسيط:</span>
-                          <span className="text-base font-black text-emerald-700 num-en">
-                            {formatIqd(product.sell_price)}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => addToCart(product, selectedColor, 1)}
-                          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-l from-gold-400 to-gold-500 py-2.5 text-xs font-black text-navy-950 shadow-sm transition hover:brightness-105"
+                        <select
+                          aria-label={`اللون لـ ${product.title}`}
+                          value={selectedColor}
+                          onChange={(e) => setCardColors((prev) => ({ ...prev, [product.id]: e.target.value }))}
+                          className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-bold text-navy-950 focus:border-gold-500 focus:outline-none"
                         >
-                          <ShoppingCart className="h-4 w-4" />
-                          أضف للسلة
-                        </button>
+                          {(product.colors.length > 0 ? product.colors : ['افتراضي']).map((col) => (
+                            <option key={col} value={col}>
+                              اللون: {col}
+                            </option>
+                          ))}
+                        </select>
                       </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 px-2.5 pb-2.5 pt-1.5 border-t border-slate-100">
+                      <span className="text-[11px] sm:text-xs font-black text-navy-950 num-en">
+                        {formatIqd(product.sell_price)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => addToCart(product, selectedColor, 1)}
+                        title="أضف للسلة"
+                        aria-label={`إضافة ${product.title} إلى السلة`}
+                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-navy-950 text-gold-400 flex items-center justify-center shadow hover:bg-navy-900 shrink-0 transition active:scale-95"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -935,7 +995,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
       {/* PRODUCT FULL DETAILS MODAL (Opened on clicking product image) */}
       {detailProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-navy-950 px-5 py-4 text-white">
               <h3 className="text-base font-black">{detailProduct.title}</h3>
@@ -1014,7 +1074,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
       {/* UPDATE PROFILE MODAL */}
       {profileOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
           <form onSubmit={handleSaveProfile} className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-navy-950 px-5 py-4 text-white">
               <h3 className="text-base font-black">تحديث البيانات الشخصية للمشتري</h3>
@@ -1069,7 +1129,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
 
       {/* NOTIFICATIONS MODAL */}
       {notifOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-sm">
           <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between bg-navy-950 px-5 py-4 text-white">
               <div className="flex items-center gap-2">
@@ -1110,6 +1170,6 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
         }
         onClose={() => setReceiptPreview(null)}
       />
-    </PortalLayout>
+    </CustomerLayout>
   );
 };
