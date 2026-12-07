@@ -137,12 +137,12 @@ export const InteractiveShopMap: React.FC<InteractiveShopMapProps> = ({
     const url =
       layerMode === 'satellite'
         ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
     const attribution =
       layerMode === 'satellite'
         ? '&copy; Esri World Imagery'
-        : '&copy; OpenStreetMap contributors';
+        : '&copy; Esri World Street Map';
 
     tileLayerRef.current = L.tileLayer(url, { maxZoom: 19, attribution }).addTo(map);
   }, [layerMode]);
