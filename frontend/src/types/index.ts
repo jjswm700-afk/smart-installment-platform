@@ -21,10 +21,27 @@ export interface Subcategory {
   name: string;
 }
 
+export interface Shop {
+  id: string;
+  shop_name: string;
+  phone1: string;
+  phone2: string | null;
+  address: string;
+  location_url: string | null;
+  products_count?: number;
+  created_at?: string;
+}
+
 export interface Product {
   id: string;
   category_id: string;
   subcategory_id: string;
+  shop_id?: string | null;
+  shop_name?: string | null;
+  shop_phone1?: string | null;
+  shop_phone2?: string | null;
+  shop_address?: string | null;
+  shop_location_url?: string | null;
   category_name: string;
   subcategory_name: string;
   title: string;

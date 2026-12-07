@@ -3,47 +3,276 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import * as XLSX from 'xlsx';
 import { z } from 'zod';
-import type { DbAdapter } from '../db/client.js';
+import type { DbAdapter, DbClient } from '../db/client.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { createUploaders } from '../middleware/upload.js';
 import { createNotification } from '../services/whatsapp.js';
 import { formatIqd } from '../services/walletMath.js';
 import { queryAuditLogs, recordAuditLog } from '../services/auditLog.js';
 import { rescheduleInstallmentsOnOrderApprove } from '../services/installmentMath.js';
+import {
+  buildCatalogWithImagesZip,
+  buildShopsExcelBuffer,
+  buildShopsTemplateBuffer,
+  parseCatalogWithImagesUpload,
+  parseColorsInput,
+  saveExtractedImageBuffer,
+} from '../services/catalogBundle.js';
 import { env } from '../config/env.js';
 
-function parseColorsInput(raw: unknown): string[] {
-  if (Array.isArray(raw)) {
-    return raw.map((c) => String(c).trim()).filter(Boolean);
-  }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    if (!trimmed) return [];
-    if (trimmed.startsWith('[')) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) return parsed.map((c) => String(c).trim()).filter(Boolean);
-      } catch {
-        // Fallback to delimiter split
-      }
-    }
-    return trimmed
-      .split(/[،,|/]/)
-      .map((c) => c.trim())
-      .filter(Boolean);
-  }
-  return [];
-}
+const SHOP_LIST_QUERY = `
+  SELECT sh.id, sh.shop_name, sh.phone1, sh.phone2, sh.address, sh.location_url, sh.created_at,
+         COUNT(p.id)::int AS products_count
+  FROM shops sh
+  LEFT JOIN products p ON p.shop_id = sh.id AND COALESCE(p.is_deleted, FALSE) = FALSE
+  GROUP BY sh.id
+  ORDER BY sh.created_at DESC, sh.id DESC
+`;
 
-export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir): Router {
+const shopInputSchema = z.object({
+  shopName: z.string().trim().min(2, 'يرجى إدخال اسم المحل (حرفين على الأقل)').max(200),
+  phone1: z.string().trim().min(5, 'يرجى إدخال رقم الهاتف 1').max(30),
+  phone2: z.string().trim().max(30).optional().nullable().default(''),
+  address: z.string().trim().min(3, 'يرجى إدخال عنوان المحل').max(500),
+  locationUrl: z.string().trim().max(1000).optional().nullable().default(''),
+});
+
+export function createProcurementRouter(
+  db: DbAdapter,
+  uploadDir = env.uploadDir,
+  seedAssetsDir = env.seedAssetsDir,
+): Router {
   const router = Router();
   const uploaders = createUploaders(uploadDir);
 
   router.use(requireAuth, requireRole('PROCUREMENT'));
 
+  async function resolveOptionalShopId(tx: DbClient, rawShopId: unknown): Promise<string | null> {
+    const clean = typeof rawShopId === 'string' ? rawShopId.trim() : '';
+    if (!clean) return null;
+    const found = await tx.query<{ id: string }>('SELECT id FROM shops WHERE id = $1', [clean]);
+    if (found.rows.length === 0) {
+      throw Object.assign(new Error('المحل المحدد غير موجود في النظام'), { status: 400 });
+    }
+    return clean;
+  }
+
+  async function importShopsFromRows(
+    tx: DbClient,
+    rawRows: unknown[][],
+  ): Promise<{ importedCount: number; skippedCount: number; errors: string[]; shopByName: Map<string, string> }> {
+    const existingRes = await tx.query<{ id: string; shop_name: string }>('SELECT id, shop_name FROM shops');
+    const shopByName = new Map(existingRes.rows.map((s) => [s.shop_name.trim().toLowerCase(), s.id]));
+
+    if (rawRows.length === 0) {
+      return { importedCount: 0, skippedCount: 0, errors: [], shopByName };
+    }
+
+    const firstRowStr = rawRows[0].map((v) => String(v ?? '').trim());
+    const hasHeader =
+      firstRowStr[0].includes('اسم') || firstRowStr[1].includes('هاتف') || firstRowStr[3].includes('عنوان');
+    const dataRows = hasHeader ? rawRows.slice(1) : rawRows;
+
+    let importedCount = 0;
+    let skippedCount = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < dataRows.length; i++) {
+      const row = dataRows[i];
+      if (!Array.isArray(row) || row.every((c) => String(c ?? '').trim() === '')) continue;
+
+      const shopName = String(row[0] ?? '').trim();
+      const phone1 = String(row[1] ?? '').trim();
+      const phone2 = String(row[2] ?? '').trim() || null;
+      const address = String(row[3] ?? '').trim();
+      const locationUrl = String(row[4] ?? '').trim() || null;
+
+      const rowNum = i + (hasHeader ? 2 : 1);
+      if (!shopName || !phone1 || !address) {
+        skippedCount++;
+        errors.push(`سطر المحلات ${rowNum}: اسم المحل ورقم الهاتف 1 والعنوان حقول إجبارية`);
+        continue;
+      }
+
+      const key = shopName.toLowerCase();
+      if (shopByName.has(key)) {
+        skippedCount++;
+        errors.push(`سطر المحلات ${rowNum}: المحل "${shopName}" مسجل مسبقاً`);
+        continue;
+      }
+
+      const shopId = `SHP-${Date.now().toString().slice(-5)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+      await tx.query(
+        `INSERT INTO shops (id, shop_name, phone1, phone2, address, location_url)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [shopId, shopName, phone1, phone2, address, locationUrl],
+      );
+      shopByName.set(key, shopId);
+      importedCount++;
+    }
+
+    return { importedCount, skippedCount, errors, shopByName };
+  }
+
+  async function importProductsFromRows(
+    tx: DbClient,
+    rawRows: unknown[][],
+    imageEntriesByName?: Map<string, Buffer>,
+    embeddedRowImages?: Map<number, { buffer: Buffer; ext: string }>,
+  ): Promise<{ importedCount: number; skippedCount: number; errors: string[] }> {
+    const firstRowStr = (rawRows[0] || []).map((v) => String(v ?? '').trim());
+    const hasHeader =
+      firstRowStr[0]?.includes('التصنيف') ||
+      firstRowStr[2]?.includes('اسم') ||
+      firstRowStr[3]?.includes('سعر');
+    const dataRows = hasHeader ? rawRows.slice(1) : rawRows;
+
+    const findCol = (keywords: string[], fallbackIdx: number) => {
+      if (!hasHeader) return fallbackIdx;
+      const idx = firstRowStr.findIndex((h) => keywords.some((kw) => h.includes(kw)));
+      return idx >= 0 ? idx : fallbackIdx;
+    };
+
+    const colCat = findCol(['التصنيف الأول', 'التصنيف الرئيسي'], 0);
+    const colSub = findCol(['التصنيف الثاني', 'التصنيف الفرعي'], 1);
+    const colTitle = findCol(['اسم المادة', 'المادة'], 2);
+    const colBuy = findCol(['سعر الشراء', 'الشراء'], 3);
+    const colSell = findCol(['سعر البيع', 'البيع'], 4);
+    const colColors = findCol(['الألوان', 'اللون'], 5);
+    const colDetails = findCol(['التفاصيل', 'المواصفات'], 6);
+    const colShop = hasHeader ? firstRowStr.findIndex((h) => h.includes('المحل')) : -1;
+    const colImgFile = hasHeader ? firstRowStr.findIndex((h) => h.includes('ملف الصورة')) : -1;
+    const colImgUrl = hasHeader
+      ? firstRowStr.findIndex((h) => h.includes('رابط الصورة'))
+      : colShop === -1
+        ? 7
+        : 9;
+
+    const [catsRes, subsRes, sampleImgsRes, shopsRes] = await Promise.all([
+      tx.query<{ id: string; name: string }>('SELECT id, name FROM categories'),
+      tx.query<{ id: string; category_id: string; name: string }>('SELECT id, category_id, name FROM subcategories'),
+      tx.query<{ subcategory_id: string; image_url: string }>(
+        'SELECT subcategory_id, MIN(image_url) AS image_url FROM products WHERE COALESCE(is_deleted, FALSE) = FALSE GROUP BY subcategory_id',
+      ),
+      tx.query<{ id: string; shop_name: string }>('SELECT id, shop_name FROM shops'),
+    ]);
+
+    const catByName = new Map(catsRes.rows.map((c) => [c.name.trim(), c.id]));
+    const subByKey = new Map(subsRes.rows.map((s) => [`${s.category_id}::${s.name.trim()}`, s.id]));
+    const imgBySub = new Map(sampleImgsRes.rows.map((r) => [r.subcategory_id, r.image_url]));
+    const shopByName = new Map(shopsRes.rows.map((s) => [s.shop_name.trim().toLowerCase(), s.id]));
+
+    let importedCount = 0;
+    let skippedCount = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < dataRows.length; i++) {
+      const row = dataRows[i];
+      if (!Array.isArray(row) || row.every((cell) => String(cell ?? '').trim() === '')) {
+        continue;
+      }
+
+      const catName = String(row[colCat] ?? '').trim();
+      const subName = String(row[colSub] ?? '').trim();
+      const title = String(row[colTitle] ?? '').trim();
+      const purchasePrice = Math.round(Number(String(row[colBuy] ?? '').replace(/,/g, '').trim()));
+      const sellPrice = Math.round(Number(String(row[colSell] ?? '').replace(/,/g, '').trim()));
+      const colors = parseColorsInput(String(row[colColors] ?? 'أسود'));
+      const details = String(row[colDetails] ?? '').trim();
+      const shopNameInput = colShop >= 0 ? String(row[colShop] ?? '').trim() : '';
+      const imageFileRef = colImgFile >= 0 ? String(row[colImgFile] ?? '').trim() : '';
+      const optionalImgUrl = colImgUrl >= 0 ? String(row[colImgUrl] ?? '').trim() : '';
+
+      const rowNum = i + (hasHeader ? 2 : 1);
+      if (
+        !catName ||
+        !subName ||
+        !title ||
+        !Number.isFinite(purchasePrice) ||
+        !Number.isFinite(sellPrice) ||
+        purchasePrice < 0 ||
+        sellPrice < 0
+      ) {
+        skippedCount++;
+        errors.push(`سطر ${rowNum}: بيانات ناقصة أو أسعار غير صالحة`);
+        continue;
+      }
+
+      let catId = catByName.get(catName);
+      if (!catId) {
+        catId = `CAT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+        await tx.query('INSERT INTO categories (id, name) VALUES ($1, $2)', [catId, catName]);
+        catByName.set(catName, catId);
+      }
+
+      const subKey = `${catId}::${subName}`;
+      let subId = subByKey.get(subKey);
+      if (!subId) {
+        subId = `SUB-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+        await tx.query('INSERT INTO subcategories (id, category_id, name) VALUES ($1, $2, $3)', [
+          subId,
+          catId,
+          subName,
+        ]);
+        subByKey.set(subKey, subId);
+      }
+
+      const effectiveColors = colors.length > 0 ? colors : ['أسود'];
+      for (const c of effectiveColors) {
+        await tx.query('INSERT INTO system_colors (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [c]);
+      }
+
+      // Resolve bundled zip image -> embedded xlsx row image -> explicit image URL -> subcategory fallback
+      let resolvedImageUrl = '';
+      const rawRowIndex = i + (hasHeader ? 1 : 0);
+
+      if (imageEntriesByName && imageFileRef) {
+        const cleanRef = imageFileRef.replace(/\\/g, '/').toLowerCase();
+        const baseRef = cleanRef.split('/').pop() || '';
+        const matchedBuf = imageEntriesByName.get(cleanRef) || imageEntriesByName.get(baseRef);
+        if (matchedBuf) {
+          const extMatch = /\.[a-z0-9]+$/i.exec(baseRef);
+          resolvedImageUrl = saveExtractedImageBuffer(uploadDir, matchedBuf, extMatch ? extMatch[0] : '.jpg');
+        }
+      }
+
+      if (!resolvedImageUrl && embeddedRowImages?.has(rawRowIndex)) {
+        const emb = embeddedRowImages.get(rawRowIndex)!;
+        resolvedImageUrl = saveExtractedImageBuffer(uploadDir, emb.buffer, emb.ext);
+      }
+
+      if (!resolvedImageUrl) {
+        resolvedImageUrl = optionalImgUrl || imgBySub.get(subId) || '/uploads/products/prod-001.webp';
+      }
+
+      const shopId = shopNameInput ? shopByName.get(shopNameInput.toLowerCase()) ?? null : null;
+      const prodId = `PRD-${Date.now().toString().slice(-5)}-${crypto.randomUUID().slice(0, 5).toUpperCase()}`;
+
+      await tx.query(
+        `INSERT INTO products (id, category_id, subcategory_id, shop_id, title, purchase_price, sell_price, colors, details, image_url, is_active)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, TRUE)`,
+        [
+          prodId,
+          catId,
+          subId,
+          shopId,
+          title,
+          purchasePrice,
+          sellPrice,
+          JSON.stringify(effectiveColors),
+          details,
+          resolvedImageUrl,
+        ],
+      );
+      importedCount++;
+    }
+
+    return { importedCount, skippedCount, errors };
+  }
+
   router.get('/dashboard', async (_req, res, next) => {
     try {
-      const [settingsRes, catRes, subRes, colorsRes, missingRes, productsRes, approvedOrdersRes, auditLogs] =
+      const [settingsRes, catRes, subRes, colorsRes, shopsRes, missingRes, productsRes, approvedOrdersRes, auditLogs] =
         await Promise.all([
           db.query<{ default_profit_percent: number }>(
             'SELECT default_profit_percent FROM system_settings WHERE id = 1',
@@ -53,6 +282,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
             'SELECT id, category_id, name FROM subcategories ORDER BY category_id, id',
           ),
           db.query<{ name: string; hex_code: string | null }>('SELECT name, hex_code FROM system_colors ORDER BY name'),
+          db.query(SHOP_LIST_QUERY),
           db.query(
             `SELECT m.*, u.full_name AS customer_name, u.phone AS customer_phone, u.card_number
              FROM missing_item_requests m
@@ -60,10 +290,13 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
              ORDER BY CASE WHEN m.status = 'بانتظار مسؤول المشتريات' THEN 1 ELSE 2 END, m.created_at DESC`,
           ),
           db.query(
-            `SELECT p.*, c.name AS category_name, s.name AS subcategory_name
+            `SELECT p.*, c.name AS category_name, s.name AS subcategory_name,
+                    sh.shop_name, sh.phone1 AS shop_phone1, sh.phone2 AS shop_phone2,
+                    sh.address AS shop_address, sh.location_url AS shop_location_url
              FROM products p
              JOIN categories c ON c.id = p.category_id
              JOIN subcategories s ON s.id = p.subcategory_id
+             LEFT JOIN shops sh ON sh.id = p.shop_id
              WHERE COALESCE(p.is_deleted, FALSE) = FALSE
              ORDER BY p.created_at DESC, p.id ASC`,
           ),
@@ -134,11 +367,246 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         categories: catRes.rows,
         subcategories: subRes.rows,
         systemColors: colorsRes.rows,
+        shops: shopsRes.rows,
         missingRequests: missingRes.rows,
         products: productsRes.rows,
         approvedOrders,
         auditLogs,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // =========================================================================
+  // SHOPS MANAGEMENT ENDPOINTS (جدول المحلات المنفصل + الحذف المتسلسل + Excel)
+  // =========================================================================
+
+  router.get('/shops', async (_req, res, next) => {
+    try {
+      const shopsRes = await db.query(SHOP_LIST_QUERY);
+      res.json({ shops: shopsRes.rows });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/shops', async (req, res, next) => {
+    try {
+      const parsed = shopInputSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات المحل غير صالحة' });
+        return;
+      }
+
+      const id = `SHP-${Date.now().toString().slice(-6)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
+      const shop = await db.withTransaction(async (tx) => {
+        const ins = await tx.query(
+          `INSERT INTO shops (id, shop_name, phone1, phone2, address, location_url)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING *, 0::int AS products_count`,
+          [
+            id,
+            parsed.data.shopName,
+            parsed.data.phone1,
+            parsed.data.phone2 || null,
+            parsed.data.address,
+            parsed.data.locationUrl || null,
+          ],
+        );
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'SHOP_CREATED',
+          actionLabel: 'إضافة محل جديد',
+          entityType: 'SHOP',
+          entityId: id,
+          details: `${parsed.data.shopName} — ${parsed.data.address}`,
+        });
+        return ins.rows[0];
+      });
+
+      res.status(201).json({ shop });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.put('/shops/:id', async (req, res, next) => {
+    try {
+      const parsed = shopInputSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات المحل غير صالحة' });
+        return;
+      }
+
+      const shopId = req.params.id;
+      const shop = await db.withTransaction(async (tx) => {
+        const upd = await tx.query(
+          `UPDATE shops
+           SET shop_name = $1, phone1 = $2, phone2 = $3, address = $4, location_url = $5
+           WHERE id = $6
+           RETURNING *`,
+          [
+            parsed.data.shopName,
+            parsed.data.phone1,
+            parsed.data.phone2 || null,
+            parsed.data.address,
+            parsed.data.locationUrl || null,
+            shopId,
+          ],
+        );
+        if (upd.rows.length === 0) {
+          throw Object.assign(new Error('المحل غير موجود'), { status: 404 });
+        }
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'SHOP_UPDATED',
+          actionLabel: 'تعديل بيانات محل',
+          entityType: 'SHOP',
+          entityId: shopId,
+          details: `${parsed.data.shopName} — ${parsed.data.address}`,
+        });
+        return upd.rows[0];
+      });
+
+      res.json({ shop });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  async function executeDeleteShopsCascade(shopIds: string[], reqAuth: Express.Request['auth']) {
+    return db.withTransaction(async (tx) => {
+      const countRes = await tx.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM products WHERE shop_id = ANY($1::text[]) AND COALESCE(is_deleted, FALSE) = FALSE`,
+        [shopIds],
+      );
+      const cascadeDeletedProductsCount = Number(countRes.rows[0]?.cnt ?? 0);
+
+      // Detach historical order_items references so historical invoices stay preserved while ON DELETE CASCADE removes products
+      await tx.query(
+        `UPDATE order_items
+         SET product_id = NULL
+         WHERE product_id IN (SELECT id FROM products WHERE shop_id = ANY($1::text[]))`,
+        [shopIds],
+      );
+
+      const deletedRes = await tx.query<{ id: string; shop_name: string }>(
+        'DELETE FROM shops WHERE id = ANY($1::text[]) RETURNING id, shop_name',
+        [shopIds],
+      );
+      if (deletedRes.rows.length === 0) {
+        throw Object.assign(new Error('المحل غير موجود أو تم حذفه مسبقاً'), { status: 404 });
+      }
+
+      const names = deletedRes.rows.map((s) => s.shop_name).join('، ');
+      await recordAuditLog(tx, {
+        auth: reqAuth,
+        actionType: deletedRes.rows.length > 1 ? 'SHOPS_BULK_DELETED' : 'SHOP_DELETED',
+        actionLabel: deletedRes.rows.length > 1 ? 'حذف محلات متعددة مع موادها' : 'حذف محل مع كافة مواده',
+        entityType: 'SHOP',
+        entityId: deletedRes.rows[0].id,
+        details: `حذف (${names}) مع حذف ${cascadeDeletedProductsCount} مادة مرتبطة تلقائياً`,
+      });
+
+      return {
+        ok: true,
+        deletedShops: deletedRes.rows,
+        cascadeDeletedProductsCount,
+      };
+    });
+  }
+
+  router.delete('/shops/:id', async (req, res, next) => {
+    try {
+      const result = await executeDeleteShopsCascade([req.params.id], req.auth);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/shops/bulk-delete', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({ ids: z.array(z.string().trim().min(1)).min(1, 'يرجى تحديد محل واحد على الأقل للحذف') })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات غير صالحة' });
+        return;
+      }
+      const result = await executeDeleteShopsCascade(parsed.data.ids, req.auth);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/shops/excel-template', (_req, res) => {
+    const buffer = buildShopsTemplateBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="shops-template.xlsx"');
+    res.send(buffer);
+  });
+
+  router.get('/shops/export-excel', async (_req, res, next) => {
+    try {
+      const shopsRes = await db.query<{
+        shop_name: string;
+        phone1: string;
+        phone2: string | null;
+        address: string;
+        location_url: string | null;
+      }>('SELECT shop_name, phone1, phone2, address, location_url FROM shops ORDER BY created_at DESC, id DESC');
+      const buffer = buildShopsExcelBuffer(shopsRes.rows);
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', 'attachment; filename="shops-export.xlsx"');
+      res.send(buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/shops/import-excel', uploaders.excelFile.single('file'), async (req, res, next) => {
+    try {
+      if (!req.file) {
+        res.status(400).json({ error: 'يرجى اختيار ملف Excel (.xlsx / .xls / .csv)' });
+        return;
+      }
+
+      const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
+      const firstSheet = wb.SheetNames[0];
+      if (!firstSheet) {
+        res.status(400).json({ error: 'ملف Excel فارغ' });
+        return;
+      }
+
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[firstSheet], { header: 1, defval: '' });
+      if (rawRows.length === 0) {
+        res.status(400).json({ error: 'الملف لا يحتوي على صفوف بيانات للاستيراد' });
+        return;
+      }
+
+      const summary = await db.withTransaction(async (tx) => {
+        const resImport = await importShopsFromRows(tx, rawRows);
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'SHOPS_IMPORTED',
+          actionLabel: 'استيراد جدول المحلات من Excel',
+          entityType: 'SHOP',
+          entityId: null,
+          details: `تم استيراد ${resImport.importedCount} محل وتخطي ${resImport.skippedCount}`,
+        });
+        return {
+          importedCount: resImport.importedCount,
+          skippedCount: resImport.skippedCount,
+          errors: resImport.errors,
+        };
+      });
+
+      res.status(201).json(summary);
     } catch (err) {
       next(err);
     }
@@ -242,6 +710,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         .object({
           categoryId: z.string().trim().min(1, 'يرجى اختيار الصنف الأول'),
           subcategoryId: z.string().trim().min(1, 'يرجى اختيار الصنف الثاني'),
+          shopId: z.string().trim().optional().nullable(),
           title: z.string().trim().min(2, 'يرجى إدخال اسم المادة').max(255),
           purchasePrice: z.coerce.number().int().min(0, 'سعر الشراء يجب أن يكون رقماً صحيحاً غير سالب'),
           sellPrice: z.coerce.number().int().min(0, 'سعر البيع يجب أن يكون رقماً صحيحاً غير سالب'),
@@ -275,18 +744,20 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
       const id = `PRD-${Date.now().toString().slice(-6)}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
 
       const product = await db.withTransaction(async (tx) => {
+        const shopId = await resolveOptionalShopId(tx, parsed.data.shopId);
         for (const c of colors) {
           await tx.query('INSERT INTO system_colors (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [c]);
         }
 
         const inserted = await tx.query(
-          `INSERT INTO products (id, category_id, subcategory_id, title, purchase_price, sell_price, colors, details, image_url, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, TRUE)
+          `INSERT INTO products (id, category_id, subcategory_id, shop_id, title, purchase_price, sell_price, colors, details, image_url, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, TRUE)
            RETURNING *`,
           [
             id,
             parsed.data.categoryId,
             parsed.data.subcategoryId,
+            shopId,
             parsed.data.title,
             parsed.data.purchasePrice,
             parsed.data.sellPrice,
@@ -327,6 +798,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         .object({
           categoryId: z.string().trim().min(1),
           subcategoryId: z.string().trim().min(1),
+          shopId: z.string().trim().optional().nullable(),
           title: z.string().trim().min(2).max(255),
           purchasePrice: z.coerce.number().int().min(0),
           sellPrice: z.coerce.number().int().min(0),
@@ -356,6 +828,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
       }
 
       const product = await db.withTransaction(async (tx) => {
+        const shopId = await resolveOptionalShopId(tx, parsed.data.shopId);
         const existingRes = await tx.query<{ image_url: string }>(
           'SELECT image_url FROM products WHERE id = $1 AND COALESCE(is_deleted, FALSE) = FALSE',
           [productId],
@@ -374,13 +847,14 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
 
         const updated = await tx.query(
           `UPDATE products
-           SET category_id = $1, subcategory_id = $2, title = $3, purchase_price = $4, sell_price = $5,
-               colors = $6::jsonb, details = $7, image_url = $8, is_active = $9
-           WHERE id = $10
+           SET category_id = $1, subcategory_id = $2, shop_id = $3, title = $4, purchase_price = $5, sell_price = $6,
+               colors = $7::jsonb, details = $8, image_url = $9, is_active = $10
+           WHERE id = $11
            RETURNING *`,
           [
             parsed.data.categoryId,
             parsed.data.subcategoryId,
+            shopId,
             parsed.data.title,
             parsed.data.purchasePrice,
             parsed.data.sellPrice,
@@ -437,6 +911,47 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
       });
 
       res.json({ ok: true, deletedProduct: deleted.rows[0] });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/products/bulk-delete', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({ ids: z.array(z.string().trim().min(1)).min(1, 'يرجى تحديد مادة واحدة على الأقل للحذف') })
+        .safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات غير صالحة' });
+        return;
+      }
+
+      const deletedProducts = await db.withTransaction(async (tx) => {
+        const deleted = await tx.query<{ id: string; title: string }>(
+          `UPDATE products
+           SET is_deleted = TRUE, is_active = FALSE, deleted_at = CURRENT_TIMESTAMP
+           WHERE id = ANY($1::text[]) AND COALESCE(is_deleted, FALSE) = FALSE
+           RETURNING id, title`,
+          [parsed.data.ids],
+        );
+
+        if (deleted.rows.length === 0) {
+          throw Object.assign(new Error('لم يتم العثور على مواد فعالة مطابقة للحذف'), { status: 404 });
+        }
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PRODUCTS_BULK_DELETED',
+          actionLabel: 'حذف متعدد للمواد من الكتالوج',
+          entityType: 'PRODUCT',
+          entityId: deleted.rows[0].id,
+          details: `حذف ${deleted.rows.length} مادة دفعة واحدة`,
+        });
+
+        return deleted.rows;
+      });
+
+      res.json({ ok: true, deletedCount: deletedProducts.length, deletedProducts });
     } catch (err) {
       next(err);
     }
@@ -609,7 +1124,7 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
             'SELECT image_url FROM products WHERE subcategory_id = $1 LIMIT 1',
             [parsed.data.subcategoryId],
           );
-          finalImageUrl = sampleRes.rows[0]?.image_url || '/uploads/products/prod-001.jpg';
+          finalImageUrl = sampleRes.rows[0]?.image_url || '/uploads/products/prod-001.webp';
         }
 
         const effectiveColors = colors.length > 0 ? colors : ['أسود', 'فضي'];
@@ -729,88 +1244,8 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
         return;
       }
 
-      // Check whether row 0 is header row
-      const firstRowStr = rawRows[0].map((v) => String(v ?? '').trim());
-      const hasHeader =
-        firstRowStr[0].includes('التصنيف') ||
-        firstRowStr[2].includes('اسم') ||
-        firstRowStr[3].includes('سعر');
-      const dataRows = hasHeader ? rawRows.slice(1) : rawRows;
-
       const summary = await db.withTransaction(async (tx) => {
-        const [catsRes, subsRes, sampleImgsRes] = await Promise.all([
-          tx.query<{ id: string; name: string }>('SELECT id, name FROM categories'),
-          tx.query<{ id: string; category_id: string; name: string }>('SELECT id, category_id, name FROM subcategories'),
-          tx.query<{ subcategory_id: string; image_url: string }>(
-            'SELECT subcategory_id, MIN(image_url) AS image_url FROM products GROUP BY subcategory_id',
-          ),
-        ]);
-
-        const catByName = new Map(catsRes.rows.map((c) => [c.name.trim(), c.id]));
-        const subByKey = new Map(subsRes.rows.map((s) => [`${s.category_id}::${s.name.trim()}`, s.id]));
-        const imgBySub = new Map(sampleImgsRes.rows.map((r) => [r.subcategory_id, r.image_url]));
-
-        let importedCount = 0;
-        let skippedCount = 0;
-        const errors: string[] = [];
-
-        for (let i = 0; i < dataRows.length; i++) {
-          const row = dataRows[i];
-          if (!Array.isArray(row) || row.every((cell) => String(cell ?? '').trim() === '')) {
-            continue;
-          }
-
-          const catName = String(row[0] ?? '').trim();
-          const subName = String(row[1] ?? '').trim();
-          const title = String(row[2] ?? '').trim();
-          const purchasePrice = Math.round(Number(String(row[3] ?? '').replace(/,/g, '').trim()));
-          const sellPrice = Math.round(Number(String(row[4] ?? '').replace(/,/g, '').trim()));
-          const colors = parseColorsInput(String(row[5] ?? 'أسود'));
-          const details = String(row[6] ?? '').trim();
-          const optionalImg = String(row[7] ?? '').trim();
-
-          const rowNum = i + (hasHeader ? 2 : 1);
-          if (!catName || !subName || !title || !Number.isFinite(purchasePrice) || !Number.isFinite(sellPrice) || purchasePrice < 0 || sellPrice < 0) {
-            skippedCount++;
-            errors.push(`سطر ${rowNum}: بيانات ناقصة أو أسعار غير صالحة`);
-            continue;
-          }
-
-          let catId = catByName.get(catName);
-          if (!catId) {
-            catId = `CAT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-            await tx.query('INSERT INTO categories (id, name) VALUES ($1, $2)', [catId, catName]);
-            catByName.set(catName, catId);
-          }
-
-          const subKey = `${catId}::${subName}`;
-          let subId = subByKey.get(subKey);
-          if (!subId) {
-            subId = `SUB-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-            await tx.query('INSERT INTO subcategories (id, category_id, name) VALUES ($1, $2, $3)', [
-              subId,
-              catId,
-              subName,
-            ]);
-            subByKey.set(subKey, subId);
-          }
-
-          const effectiveColors = colors.length > 0 ? colors : ['أسود'];
-          for (const c of effectiveColors) {
-            await tx.query('INSERT INTO system_colors (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [c]);
-          }
-
-          const imageUrl = optionalImg || imgBySub.get(subId) || '/uploads/products/prod-001.jpg';
-          const prodId = `PRD-${Date.now().toString().slice(-5)}-${crypto.randomUUID().slice(0, 5).toUpperCase()}`;
-
-          await tx.query(
-            `INSERT INTO products (id, category_id, subcategory_id, title, purchase_price, sell_price, colors, details, image_url, is_active)
-             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, TRUE)`,
-            [prodId, catId, subId, title, purchasePrice, sellPrice, JSON.stringify(effectiveColors), details, imageUrl],
-          );
-          importedCount++;
-        }
-
+        const resImport = await importProductsFromRows(tx, rawRows);
         await recordAuditLog(tx, {
           auth: req.auth,
           actionType: 'CATALOG_IMPORTED',
@@ -818,10 +1253,87 @@ export function createProcurementRouter(db: DbAdapter, uploadDir = env.uploadDir
           entityType: 'product',
           entityId: null,
           amount: null,
-          details: `تم استيراد ${importedCount} منتج وتخطي ${skippedCount}`,
+          details: `تم استيراد ${resImport.importedCount} منتج وتخطي ${resImport.skippedCount}`,
+        });
+        return resImport;
+      });
+
+      res.status(201).json(summary);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // =========================================================================
+  // EXPORT & IMPORT ALL CATALOG PRODUCTS WITH IMAGES (.ZIP / .XLSX)
+  // =========================================================================
+
+  router.get('/export-with-images', async (req, res, next) => {
+    try {
+      const zipBuffer = await buildCatalogWithImagesZip(db, uploadDir, seedAssetsDir);
+      await recordAuditLog(db, {
+        auth: req.auth,
+        actionType: 'CATALOG_EXPORTED_WITH_IMAGES',
+        actionLabel: 'تصدير كافة المواد مع الصور',
+        entityType: 'PRODUCT',
+        entityId: null,
+        details: 'تصدير أرشيف الكتالوج الكامل بالصور والمحلات',
+      });
+
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', 'attachment; filename="catalog-with-images.zip"');
+      res.send(zipBuffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/import-with-images', uploaders.bundleFile.single('file'), async (req, res, next) => {
+    try {
+      if (!req.file) {
+        res.status(400).json({ error: 'يرجى اختيار ملف الأرشيف (.zip) أو ملف Excel (.xlsx) المتضمن للصور' });
+        return;
+      }
+
+      const bundle = await parseCatalogWithImagesUpload(req.file.buffer, req.file.originalname);
+      if (bundle.productRows.length < 2) {
+        res.status(400).json({ error: 'ملف المواد لا يحتوي على صفوف بيانات للاستيراد' });
+        return;
+      }
+
+      const summary = await db.withTransaction(async (tx) => {
+        let shopsImportedCount = 0;
+        const allErrors: string[] = [];
+
+        if (bundle.shopRows.length >= 2) {
+          const shopRes = await importShopsFromRows(tx, bundle.shopRows);
+          shopsImportedCount = shopRes.importedCount;
+          allErrors.push(...shopRes.errors);
+        }
+
+        const prodRes = await importProductsFromRows(
+          tx,
+          bundle.productRows,
+          bundle.imageEntriesByName,
+          bundle.embeddedRowImages,
+        );
+        allErrors.push(...prodRes.errors);
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'CATALOG_IMPORTED_WITH_IMAGES',
+          actionLabel: 'استيراد كافة المواد مع الصور',
+          entityType: 'PRODUCT',
+          entityId: null,
+          details: `تم استيراد ${prodRes.importedCount} مادة و${shopsImportedCount} محل وتخطي ${prodRes.skippedCount}`,
         });
 
-        return { importedCount, skippedCount, errors };
+        return {
+          importedCount: prodRes.importedCount,
+          shopsImportedCount,
+          skippedCount: prodRes.skippedCount,
+          errors: allErrors,
+        };
       });
 
       res.status(201).json(summary);

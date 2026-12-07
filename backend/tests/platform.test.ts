@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
+import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
@@ -15,6 +16,13 @@ function createDummyPngBuffer(): Buffer {
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
   );
+}
+
+function binaryParser(res: NodeJS.ReadableStream, callback: (err: Error | null, data?: Buffer) => void): void {
+  const chunks: Buffer[] = [];
+  res.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+  res.on('end', () => callback(null, Buffer.concat(chunks)));
+  res.on('error', (err: Error) => callback(err));
 }
 
 describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business Logic', () => {
@@ -870,5 +878,208 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     expect(
       logsAfterDel.body.logs.some((l: { action_type: string }) => l.action_type === 'CUSTOMER_DELETED_PERMANENTLY'),
     ).toBe(true);
+  });
+
+  it('manages Procurement shops (CRUD, Excel export/import, cascade product deletion with historical order safety), bulk product delete, and ZIP/Excel export+import with images', async () => {
+    // 1. RBAC: Customer cannot manage shops
+    const custShopForbid = await request(app)
+      .get('/api/procurement/shops')
+      .set('Authorization', `Bearer ${customer1Token}`);
+    expect(custShopForbid.status).toBe(403);
+
+    // 2. Procurement adds and edits a shop
+    const createShop1 = await request(app)
+      .post('/api/procurement/shops')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        shopName: 'معرض النخيل الرئيسي',
+        phone1: '07701230001',
+        phone2: '07801230002',
+        address: 'بغداد - الكرادة داخل',
+        locationUrl: 'https://maps.google.com/?q=33.3152,44.4361',
+      });
+    expect(createShop1.status).toBe(201);
+    const shop1Id = createShop1.body.shop.id as string;
+
+    const editShop1 = await request(app)
+      .put(`/api/procurement/shops/${shop1Id}`)
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        shopName: 'معرض النخيل المحدّث',
+        phone1: '07709998811',
+        phone2: '07801230002',
+        address: 'بغداد - شارع الصناعة',
+        locationUrl: '33.3152,44.4361',
+      });
+    expect(editShop1.status).toBe(200);
+    expect(editShop1.body.shop.shop_name).toBe('معرض النخيل المحدّث');
+
+    // 3. Export & Import shops Excel (exact 5 columns)
+    const expShopsRes = await request(app)
+      .get('/api/procurement/shops/export-excel')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(expShopsRes.status).toBe(200);
+    const expWb = XLSX.read(expShopsRes.body, { type: 'buffer' });
+    const expRows = XLSX.utils.sheet_to_json<string[]>(expWb.Sheets[expWb.SheetNames[0]], { header: 1 });
+    expect(expRows[0]).toEqual(['اسم المحل', 'رقم الهاتف 1', 'رقم الهاتف 2', 'العنوان', 'الموقع']);
+    expect(expRows.some((r) => r[0] === 'معرض النخيل المحدّث')).toBe(true);
+
+    const impShopWb = XLSX.utils.book_new();
+    const impShopWs = XLSX.utils.aoa_to_sheet([
+      ['اسم المحل', 'رقم الهاتف 1', 'رقم الهاتف 2', 'العنوان', 'الموقع'],
+      ['مؤسسة دجلة التجارية', '07713334455', '', 'أربيل - 100 متر', 'https://maps.google.com/?q=36.19,44.01'],
+      ['مؤسسة ناقصة', '', '', 'عنوان فقط', ''], // skipped
+    ]);
+    XLSX.utils.book_append_sheet(impShopWb, impShopWs, 'المحلات');
+    const impShopBuf = XLSX.write(impShopWb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+
+    const impShopRes = await request(app)
+      .post('/api/procurement/shops/import-excel')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .attach('file', impShopBuf, {
+        filename: 'shops.xlsx',
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+    expect(impShopRes.status).toBe(201);
+    expect(impShopRes.body.importedCount).toBe(1);
+    expect(impShopRes.body.skippedCount).toBe(1);
+
+    // 4. Create product linked to shop1 with uploaded image -> order it -> approve -> cascade delete shop1 cleanly
+    const prodLinkedRes = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', 'CAT-APPLIANCES')
+      .field('subcategoryId', 'SUB-AC')
+      .field('shopId', shop1Id)
+      .field('title', 'مكيف مرتبط بمحل للاختبار المتسلسل')
+      .field('purchasePrice', '400000')
+      .field('sellPrice', '450000')
+      .field('colors', JSON.stringify(['أبيض']))
+      .field('details', 'مرتبط بمحل النخيل')
+      .attach('image', createDummyPngBuffer(), { filename: 'linked-ac.png', contentType: 'image/png' });
+    expect(prodLinkedRes.status).toBe(201);
+    const linkedProdId = prodLinkedRes.body.product.id as string;
+
+    const procDashBefore = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    const linkedRow = procDashBefore.body.products.find((p: { id: string }) => p.id === linkedProdId);
+    expect(linkedRow?.shop_name).toBe('معرض النخيل المحدّث');
+    expect(linkedRow?.shop_phone1).toBe('07709998811');
+
+    // Place and approve historical order using linkedProdId
+    const histOrd = await request(app)
+      .post('/api/customer/orders')
+      .set('Authorization', `Bearer ${customer1Token}`)
+      .send({ items: [{ productId: linkedProdId, color: 'أبيض', qty: 1 }] });
+    expect(histOrd.status).toBe(201);
+    const histOrdId = histOrd.body.order.id as string;
+    await request(app).post(`/api/supplier/orders/${histOrdId}/approve`).set('Authorization', `Bearer ${supplierToken}`);
+
+    // Deleting shop1 cascades product deletion without failing on historical order_items FK!
+    const delShopRes = await request(app)
+      .delete(`/api/procurement/shops/${shop1Id}`)
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(delShopRes.status).toBe(200);
+    expect(delShopRes.body.ok).toBe(true);
+    expect(delShopRes.body.cascadeDeletedProductsCount).toBe(1);
+
+    // Product gone from catalog, but historical order remains intact!
+    const procDashAfterCascade = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    expect(procDashAfterCascade.body.products.some((p: { id: string }) => p.id === linkedProdId)).toBe(false);
+
+    const supOrdersAfterCascade = await request(app)
+      .get('/api/supplier/orders')
+      .set('Authorization', `Bearer ${supplierToken}`);
+    expect(supOrdersAfterCascade.body.orders.some((o: { id: string }) => o.id === histOrdId)).toBe(true);
+
+    // 5. Bulk delete multiple products
+    const extraProdA = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', 'CAT-HOME')
+      .field('subcategoryId', 'SUB-COOKWARE')
+      .field('title', 'مادة حذف متعدد أ')
+      .field('purchasePrice', '50000')
+      .field('sellPrice', '60000')
+      .field('colors', JSON.stringify(['فضي']))
+      .attach('image', createDummyPngBuffer(), { filename: 'pA.png', contentType: 'image/png' });
+    const extraProdB = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', 'CAT-HOME')
+      .field('subcategoryId', 'SUB-COOKWARE')
+      .field('title', 'مادة حذف متعدد ب')
+      .field('purchasePrice', '70000')
+      .field('sellPrice', '85000')
+      .field('colors', JSON.stringify(['أسود']))
+      .attach('image', createDummyPngBuffer(), { filename: 'pB.png', contentType: 'image/png' });
+    const idA = extraProdA.body.product.id as string;
+    const idB = extraProdB.body.product.id as string;
+
+    const bulkDelRes = await request(app)
+      .post('/api/procurement/products/bulk-delete')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ ids: [idA, idB] });
+    expect(bulkDelRes.status).toBe(200);
+    expect(bulkDelRes.body.deletedCount).toBe(2);
+
+    // 6. Export all products with images (.zip) & Import catalog bundle with images (.zip)
+    const expZipRes = await request(app)
+      .get('/api/procurement/export-with-images')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .buffer(true)
+      .parse(binaryParser);
+    expect(expZipRes.status).toBe(200);
+    const loadedZip = await JSZip.loadAsync(expZipRes.body);
+    expect(loadedZip.files['catalog.xlsx']).toBeTruthy();
+
+    const uploadZip = new JSZip();
+    const impBundleWb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      impBundleWb,
+      XLSX.utils.aoa_to_sheet([
+        ['اسم المحل', 'رقم الهاتف 1', 'رقم الهاتف 2', 'العنوان', 'الموقع'],
+        ['محل الاستيراد بالصور', '07705556677', '', 'النجف - شارع الروان', 'https://maps.google.com/?q=32.0,44.33'],
+      ]),
+      'المحلات',
+    );
+    XLSX.utils.book_append_sheet(
+      impBundleWb,
+      XLSX.utils.aoa_to_sheet([
+        ['التصنيف الأول', 'التصنيف الثاني', 'اسم المادة', 'سعر الشراء', 'سعر البيع', 'الألوان المتوفرة', 'التفاصيل', 'اسم المحل', 'ملف الصورة', 'رابط الصورة'],
+        ['الإلكترونيات', 'شاشات سمارت', 'شاشة مستوردة مع صورة ZIP', 300000, 360000, 'أسود', 'مستوردة مع ملف صورة فعلي', 'محل الاستيراد بالصور', 'images/zip-tv.png', ''],
+      ]),
+      'المواد',
+    );
+    uploadZip.file('catalog.xlsx', XLSX.write(impBundleWb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);
+    uploadZip.file('images/zip-tv.png', createDummyPngBuffer());
+    const uploadZipBuf = await uploadZip.generateAsync({ type: 'nodebuffer' });
+
+    const impBundleRes = await request(app)
+      .post('/api/procurement/import-with-images')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .attach('file', uploadZipBuf, { filename: 'catalog-bundle.zip', contentType: 'application/zip' });
+    expect(impBundleRes.status).toBe(201);
+    expect(impBundleRes.body.importedCount).toBe(1);
+    expect(impBundleRes.body.shopsImportedCount).toBe(1);
+
+    // Verify imported product image is live via /uploads/products/* and linked to the imported shop
+    const dashAfterBundle = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    const zipProduct = dashAfterBundle.body.products.find(
+      (p: { title: string }) => p.title === 'شاشة مستوردة مع صورة ZIP',
+    );
+    expect(zipProduct).toBeTruthy();
+    expect(zipProduct.shop_name).toBe('محل الاستيراد بالصور');
+    expect(zipProduct.image_url).toMatch(/^\/uploads\/products\/.*\.png$/);
+
+    const imgCheck = await request(app).get(zipProduct.image_url);
+    expect(imgCheck.status).toBe(200);
   });
 });

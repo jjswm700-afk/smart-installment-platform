@@ -65,7 +65,11 @@ export function createUploaders(baseDir = env.uploadDir) {
     }),
     excelFile: multer({
       storage: multer.memoryStorage(),
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: 15 * 1024 * 1024 },
+    }),
+    bundleFile: multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: 100 * 1024 * 1024 },
     }),
   };
 }

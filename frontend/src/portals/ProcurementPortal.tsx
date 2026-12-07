@@ -14,12 +14,16 @@ import {
   ChevronDown,
   Layers,
   X,
+  Store,
+  Archive,
 } from 'lucide-react';
 import { PortalLayout } from '../components/layout/PortalLayout';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { ImagePickerControl } from '../components/common/ImagePickerControl';
 import { ReportExportControls } from '../components/common/ReportExportControls';
 import { PrintableReportSheet, type PrintReportPayload } from '../components/common/PrintableReportSheet';
+import { ShopsManagementSection } from '../components/procurement/ShopsManagementSection';
+import { ShopDetailsModal } from '../components/procurement/ShopDetailsModal';
 import { apiRequest, downloadAuthenticatedFile } from '../lib/api';
 import { exportToExcelXlsx } from '../lib/exportReports';
 import { formatDateEn, formatDateTimeEn, formatIqd, formatNumberEn } from '../lib/format';
@@ -30,6 +34,7 @@ import type {
   Order,
   Principal,
   Product,
+  Shop,
   Subcategory,
   SystemColor,
 } from '../types';
@@ -40,13 +45,14 @@ interface ProcurementPortalProps {
 }
 
 export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal, onLogout }) => {
-  const [activeTab, setActiveTab] = useState<'main' | 'reports'>('main');
+  const [activeTab, setActiveTab] = useState<'main' | 'shops' | 'reports'>('main');
   const [refreshing, setRefreshing] = useState(false);
   const [defaultProfitPercent, setDefaultProfitPercent] = useState<number>(10);
   const [marginInput, setMarginInput] = useState<string>('10');
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [systemColors, setSystemColors] = useState<SystemColor[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
   const [missingRequests, setMissingRequests] = useState<MissingItemRequest[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [approvedOrders, setApprovedOrders] = useState<Order[]>([]);
@@ -85,6 +91,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
   const [editingId, setEditingId] = useState<string | null>(null);
   const [catId, setCatId] = useState('');
   const [subId, setSubId] = useState('');
+  const [shopId, setShopId] = useState('');
   const [title, setTitle] = useState('');
   const [purchasePrice, setPurchasePrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
@@ -98,13 +105,20 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
   const [isActive, setIsActive] = useState(true);
   const [savingProduct, setSavingProduct] = useState(false);
 
-  // Excel import
+  // Excel & ZIP with images import/export
   const excelInputRef = useRef<HTMLInputElement>(null);
+  const bundleInputRef = useRef<HTMLInputElement>(null);
   const [importingExcel, setImportingExcel] = useState(false);
+  const [importingBundle, setImportingBundle] = useState(false);
 
-  // Catalog search & delete confirmation
+  // Catalog search, shop filter, clickable shop details modal & bulk delete
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogCatFilter, setCatalogCatFilter] = useState('');
+  const [catalogShopFilter, setCatalogShopFilter] = useState('');
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeletingProducts, setBulkDeletingProducts] = useState(false);
+  const [activeShopModal, setActiveShopModal] = useState<Shop | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -122,6 +136,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         categories: Category[];
         subcategories: Subcategory[];
         systemColors: SystemColor[];
+        shops: Shop[];
         missingRequests: MissingItemRequest[];
         products: Product[];
         approvedOrders: Order[];
@@ -133,10 +148,14 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
       setCategories(data.categories);
       setSubcategories(data.subcategories);
       setSystemColors(data.systemColors);
+      setShops(data.shops || []);
       setMissingRequests(data.missingRequests);
       setProducts(data.products);
       setApprovedOrders(data.approvedOrders || []);
       setAuditLogs(data.auditLogs || []);
+      setSelectedProductIds((prev) =>
+        prev.filter((id) => data.products.some((p) => p.id === id)),
+      );
 
       if (!catId && data.categories.length > 0) {
         const firstCat = data.categories[0].id;
@@ -194,15 +213,52 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
     const q = catalogSearch.trim().toLowerCase();
     return products.filter((p) => {
       if (catalogCatFilter && p.category_id !== catalogCatFilter) return false;
+      if (catalogShopFilter === '__NONE__' && p.shop_id) return false;
+      if (catalogShopFilter && catalogShopFilter !== '__NONE__' && p.shop_id !== catalogShopFilter) return false;
       if (!q) return true;
       return (
         p.title.toLowerCase().includes(q) ||
         (p.details || '').toLowerCase().includes(q) ||
         p.category_name.toLowerCase().includes(q) ||
-        p.subcategory_name.toLowerCase().includes(q)
+        p.subcategory_name.toLowerCase().includes(q) ||
+        (p.shop_name || '').toLowerCase().includes(q)
       );
     });
-  }, [products, catalogSearch, catalogCatFilter]);
+  }, [products, catalogSearch, catalogCatFilter, catalogShopFilter]);
+
+  const allVisibleProductsSelected =
+    filteredCatalog.length > 0 && filteredCatalog.every((p) => selectedProductIds.includes(p.id));
+
+  function toggleSelectAllProducts() {
+    if (allVisibleProductsSelected) {
+      const visibleIds = new Set(filteredCatalog.map((p) => p.id));
+      setSelectedProductIds((prev) => prev.filter((id) => !visibleIds.has(id)));
+    } else {
+      const merged = new Set([...selectedProductIds, ...filteredCatalog.map((p) => p.id)]);
+      setSelectedProductIds(Array.from(merged));
+    }
+  }
+
+  function toggleProductSelection(id: string) {
+    setSelectedProductIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function openShopDetailsForProduct(p: Product) {
+    if (!p.shop_id && !p.shop_name) return;
+    const matched = shops.find((s) => s.id === p.shop_id);
+    if (matched) {
+      setActiveShopModal(matched);
+      return;
+    }
+    setActiveShopModal({
+      id: p.shop_id || '',
+      shop_name: p.shop_name || 'محل مورّد',
+      phone1: p.shop_phone1 || '—',
+      phone2: p.shop_phone2 || null,
+      address: p.shop_address || '—',
+      location_url: p.shop_location_url || null,
+    });
+  }
 
   function handlePurchasePriceChange(val: string) {
     setPurchasePrice(val);
@@ -280,6 +336,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
 
   function resetProductForm() {
     setEditingId(null);
+    setShopId('');
     setTitle('');
     setPurchasePrice('');
     setSellPrice('');
@@ -296,6 +353,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
     setEditingId(p.id);
     setCatId(p.category_id);
     setSubId(p.subcategory_id);
+    setShopId(p.shop_id || '');
     setTitle(p.title);
     setPurchasePrice(String(p.purchase_price ?? 0));
     setSellPrice(String(p.sell_price));
@@ -324,6 +382,7 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
       const fd = new FormData();
       fd.append('categoryId', catId);
       fd.append('subcategoryId', subId);
+      fd.append('shopId', shopId);
       fd.append('title', title.trim());
       fd.append('purchasePrice', String(Math.round(Number(purchasePrice))));
       fd.append('sellPrice', String(Math.round(Number(sellPrice))));
@@ -424,6 +483,54 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
       showToast('err', err instanceof Error ? err.message : 'تعذر استيراد ملف Excel');
     } finally {
       setImportingExcel(false);
+    }
+  }
+
+  async function handleImportWithImages(file: File | undefined) {
+    if (!file) return;
+    setImportingBundle(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiRequest<{
+        importedCount: number;
+        shopsImportedCount: number;
+        skippedCount: number;
+        errors: string[];
+      }>('/api/procurement/import-with-images', { method: 'POST', body: fd });
+      await loadDashboard();
+      showToast(
+        'ok',
+        `تم استيراد ${res.importedCount} مادة مع صورها` +
+          (res.shopsImportedCount > 0 ? ` و${res.shopsImportedCount} محل` : '') +
+          (res.skippedCount > 0 ? ` (تخطي ${res.skippedCount})` : ''),
+      );
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'تعذر استيراد المواد مع الصور');
+    } finally {
+      setImportingBundle(false);
+    }
+  }
+
+  async function handleConfirmBulkDeleteProducts() {
+    if (selectedProductIds.length === 0) return;
+    setBulkDeletingProducts(true);
+    try {
+      const res = await apiRequest<{ deletedCount: number }>('/api/procurement/products/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids: selectedProductIds }),
+      });
+      if (editingId && selectedProductIds.includes(editingId)) {
+        resetProductForm();
+      }
+      setBulkDeleteOpen(false);
+      setSelectedProductIds([]);
+      await loadDashboard();
+      showToast('ok', `تم حذف ${res.deletedCount} مادة محددة وإخفاؤها عن المستخدمين بنجاح`);
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'تعذر حذف المواد المحددة');
+    } finally {
+      setBulkDeletingProducts(false);
     }
   }
 
@@ -662,6 +769,12 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
           label: 'السلات المطلوب توفيرها والكتالوج',
           icon: <Layers className="h-4 w-4" />,
           badge: pendingBasketsCount > 0 ? pendingBasketsCount : products.length,
+        },
+        {
+          id: 'shops',
+          label: 'جدول المحلات المورّدة',
+          icon: <Store className="h-4 w-4" />,
+          badge: shops.length,
         },
         {
           id: 'reports',
@@ -1017,16 +1130,35 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
             <div className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
-              <h3 className="text-base font-black text-navy-950">استيراد المواد دفعة واحدة من Excel</h3>
+              <h3 className="text-base font-black text-navy-950">تصدير واستيراد الكتالوج (Excel ومع الصور)</h3>
             </div>
             <p className="text-xs text-slate-500">
-              الأعمدة السبعة بالترتيب: التصنيف الأول | التصنيف الثاني | اسم المادة | سعر الشراء | سعر البيع | الألوان المتوفرة | التفاصيل
+              يمكنك تصدير أو استيراد كافة المواد مع صورها الحقيقية وبيانات المحلات كحزمة ZIP متكاملة أو ملف Excel مباشر.
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={() =>
+                  void downloadAuthenticatedFile('/api/procurement/export-with-images', 'catalog-with-images.zip')
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-navy-950 px-4 py-2.5 text-xs font-black text-gold-400 hover:bg-navy-900"
+              >
+                <Archive className="h-4 w-4" />
+                تصدير كافة المواد مع الصور
+              </button>
+              <button
+                type="button"
+                disabled={importingBundle}
+                onClick={() => bundleInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gold-500 px-4 py-2.5 text-xs font-black text-navy-950 hover:bg-gold-400 disabled:opacity-60"
+              >
+                <Upload className="h-4 w-4" />
+                {importingBundle ? 'جاري الاستيراد...' : 'استيراد كافة المواد مع الصور'}
+              </button>
+              <button
+                type="button"
                 onClick={() => void downloadAuthenticatedFile('/api/procurement/excel-template', 'catalog-template.xlsx')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-navy-950/20 bg-slate-50 px-4 py-2.5 text-xs font-bold text-navy-950 hover:bg-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-navy-950/20 bg-slate-50 px-3.5 py-2 text-xs font-bold text-navy-950 hover:bg-slate-100"
               >
                 <Download className="h-4 w-4 text-gold-600" />
                 تحميل قالب Excel
@@ -1035,10 +1167,10 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                 type="button"
                 disabled={importingExcel}
                 onClick={() => excelInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
               >
                 <Upload className="h-4 w-4" />
-                {importingExcel ? 'جاري الاستيراد...' : 'استيراد ملف .xlsx / .xls / .csv'}
+                {importingExcel ? 'جاري الاستيراد...' : 'استيراد Excel سريع'}
               </button>
               <input
                 ref={excelInputRef}
@@ -1047,6 +1179,16 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                 className="hidden"
                 onChange={(e) => {
                   void handleImportExcel(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={bundleInputRef}
+                type="file"
+                accept=".zip,.xlsx,.xls,.csv"
+                className="hidden"
+                onChange={(e) => {
+                  void handleImportWithImages(e.target.files?.[0]);
                   e.target.value = '';
                 }}
               />
@@ -1127,6 +1269,31 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold"
                 required
               />
+            </div>
+
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-navy-950">المحل المورّد (اختياري)</label>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('shops')}
+                  className="text-[11px] font-bold text-gold-600 hover:underline"
+                >
+                  + إدارة المحلات
+                </button>
+              </div>
+              <select
+                value={shopId}
+                onChange={(e) => setShopId(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold"
+              >
+                <option value="">مخزون المنصة الرئيسي (بدون محل محدد)</option>
+                {shops.map((sh) => (
+                  <option key={sh.id} value={sh.id}>
+                    {sh.shop_name} — {sh.address}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <div>
@@ -1337,10 +1504,22 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
         {/* 4. FULL CATALOG LIST (>= 200 ITEMS) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-black text-navy-950">
-              كتالوج المواد الكامل (<span className="num-en">{formatNumberEn(filteredCatalog.length)}</span> من{' '}
-              <span className="num-en">{formatNumberEn(products.length)}</span> مادة)
-            </h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg font-black text-navy-950">
+                كتالوج المواد الكامل (<span className="num-en">{formatNumberEn(filteredCatalog.length)}</span> من{' '}
+                <span className="num-en">{formatNumberEn(products.length)}</span> مادة)
+              </h2>
+              {selectedProductIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setBulkDeleteOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-rose-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  حذف المواد المحددة ({formatNumberEn(selectedProductIds.length)})
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <div className="relative">
                 <Search className="absolute right-3 top-2.5 h-4 w-4 text-slate-400" />
@@ -1348,8 +1527,8 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                   type="text"
                   value={catalogSearch}
                   onChange={(e) => setCatalogSearch(e.target.value)}
-                  placeholder="بحث فوري في الكتالوج..."
-                  className="rounded-xl border border-slate-300 py-2 pr-9 pl-3 text-xs w-64"
+                  placeholder="بحث فوري في الكتالوج أو المحل..."
+                  className="rounded-xl border border-slate-300 py-2 pr-9 pl-3 text-xs w-56"
                 />
               </div>
               <select
@@ -1364,6 +1543,38 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                   </option>
                 ))}
               </select>
+              <select
+                value={catalogShopFilter}
+                onChange={(e) => setCatalogShopFilter(e.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"
+              >
+                <option value="">كل المحلات</option>
+                <option value="__NONE__">مخزون المنصة الرئيسي</option>
+                {shops.map((sh) => (
+                  <option key={sh.id} value={sh.id}>
+                    {sh.shop_name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadAuthenticatedFile('/api/procurement/export-with-images', 'catalog-with-images.zip')
+                }
+                className="inline-flex items-center gap-1 rounded-xl bg-navy-950 px-3 py-2 text-xs font-bold text-gold-400 hover:bg-navy-900"
+              >
+                <Download className="h-3.5 w-3.5" />
+                تصدير مع الصور
+              </button>
+              <button
+                type="button"
+                disabled={importingBundle}
+                onClick={() => bundleInputRef.current?.click()}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                استيراد مع الصور
+              </button>
             </div>
           </div>
 
@@ -1371,8 +1582,18 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-navy-950 text-white">
+                  <th className="p-2.5 text-right w-10">
+                    <input
+                      type="checkbox"
+                      aria-label="تحديد الكل"
+                      checked={allVisibleProductsSelected}
+                      onChange={toggleSelectAllProducts}
+                      className="rounded text-gold-500"
+                    />
+                  </th>
                   <th className="p-2.5 text-right font-bold">الصورة</th>
                   <th className="p-2.5 text-right font-bold">المادة والتصنيف</th>
+                  <th className="p-2.5 text-right font-bold">اسم المحل</th>
                   <th className="p-2.5 text-right font-bold">سعر الشراء</th>
                   <th className="p-2.5 text-right font-bold">سعر البيع</th>
                   <th className="p-2.5 text-right font-bold">صافي الربح</th>
@@ -1383,8 +1604,18 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
               <tbody>
                 {filteredCatalog.map((p) => {
                   const profit = p.sell_price - (p.purchase_price ?? 0);
+                  const isChecked = selectedProductIds.includes(p.id);
                   return (
                     <tr key={p.id} className="border-b border-slate-100 hover:bg-slate-50">
+                      <td className="p-2.5">
+                        <input
+                          type="checkbox"
+                          aria-label={`تحديد ${p.title}`}
+                          checked={isChecked}
+                          onChange={() => toggleProductSelection(p.id)}
+                          className="rounded text-gold-500"
+                        />
+                      </td>
                       <td className="p-2.5">
                         <img
                           src={p.image_url}
@@ -1398,6 +1629,23 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
                         <div className="text-[11px] text-slate-500">
                           {p.category_name} / {p.subcategory_name}
                         </div>
+                      </td>
+                      <td className="p-2.5">
+                        {p.shop_id && p.shop_name ? (
+                          <button
+                            type="button"
+                            onClick={() => openShopDetailsForProduct(p)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-gold-400/60 bg-amber-50 px-2.5 py-1 text-[11px] font-black text-navy-950 hover:bg-gold-100 transition"
+                            title="انقر لعرض كافة تفاصيل المحل وموقعه"
+                          >
+                            <Store className="h-3 w-3 text-gold-600" />
+                            <span>{p.shop_name}</span>
+                          </button>
+                        ) : (
+                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500">
+                            مخزون المنصة الرئيسي
+                          </span>
+                        )}
                       </td>
                       <td className="p-2.5 num-en font-semibold">{formatIqd(p.purchase_price)}</td>
                       <td className="p-2.5 num-en font-black text-navy-950">{formatIqd(p.sell_price)}</td>
@@ -1432,6 +1680,15 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
           </div>
         </section>
       </div>
+      )}
+
+      {/* TAB 1B: SUPPLIER SHOPS MANAGEMENT (جدول المحلات المنفصل) */}
+      {activeTab === 'shops' && (
+        <ShopsManagementSection
+          shops={shops}
+          onReload={() => loadDashboard()}
+          onToast={showToast}
+        />
       )}
 
       {/* TAB 2: PROCUREMENT REPORTS & AUDIT LOGS */}
@@ -1727,6 +1984,61 @@ export const ProcurementPortal: React.FC<ProcurementPortalProps> = ({ principal,
           </div>
         </div>
       )}
+      {bulkDeleteOpen && selectedProductIds.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border-2 border-rose-500 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-rose-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h4 className="text-base font-black text-rose-800">حذف المواد المحددة دفعة واحدة</h4>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    تم تحديد <span className="num-en">{formatNumberEn(selectedProductIds.length)}</span> مادة
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={bulkDeletingProducts}
+                onClick={() => setBulkDeleteOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs font-bold leading-relaxed text-rose-700">
+              هل أنت متأكد من حذف جميع المواد المحددة ({formatNumberEn(selectedProductIds.length)} مادة)؟ سيتم إخفاؤها فوراً من المتجر مع الحفاظ على سجل الطلبات والفواتير السابقة.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={bulkDeletingProducts}
+                onClick={() => setBulkDeleteOpen(false)}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                disabled={bulkDeletingProducts}
+                onClick={() => void handleConfirmBulkDeleteProducts()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {bulkDeletingProducts ? 'جاري الحذف...' : 'تأكيد حذف المحدد'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ShopDetailsModal shop={activeShopModal} onClose={() => setActiveShopModal(null)} />
     </PortalLayout>
     <PrintableReportSheet report={printReport} />
     </>

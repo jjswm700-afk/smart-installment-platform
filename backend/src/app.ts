@@ -82,7 +82,7 @@ export function createApp(db: DbAdapter, options?: CreateAppOptions): express.Ex
   app.use('/api/customer', createCustomerRouter(db));
   app.use('/api/supplier', createSupplierRouter(db));
   app.use('/api/accountant', createAccountantRouter(db, uploadDir));
-  app.use('/api/procurement', createProcurementRouter(db, uploadDir));
+  app.use('/api/procurement', createProcurementRouter(db, uploadDir, seedAssetsDir));
   app.use('/api/admin', createAdminRouter(db, uploadDir));
 
   const uploadsRouter = createUploadsRouter(db, uploadDir, seedAssetsDir);

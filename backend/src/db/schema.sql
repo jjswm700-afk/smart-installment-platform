@@ -30,11 +30,23 @@ CREATE TABLE IF NOT EXISTS subcategories (
   name VARCHAR(120) NOT NULL
 );
 
+-- 3b. جدول المحلات المورّدة المنفصل (يدار من مسؤول المشتريات)
+CREATE TABLE IF NOT EXISTS shops (
+  id VARCHAR(30) PRIMARY KEY,
+  shop_name VARCHAR(200) NOT NULL,
+  phone1 VARCHAR(30) NOT NULL,
+  phone2 VARCHAR(30) NULL,
+  address TEXT NOT NULL,
+  location_url TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 4. جدول المنتجات والكتالوج
 CREATE TABLE IF NOT EXISTS products (
   id VARCHAR(40) PRIMARY KEY,
   category_id VARCHAR(40) REFERENCES categories(id),
   subcategory_id VARCHAR(40) REFERENCES subcategories(id),
+  shop_id VARCHAR(30) NULL REFERENCES shops(id) ON DELETE CASCADE,
   title VARCHAR(255) NOT NULL,
   purchase_price BIGINT NOT NULL,
   sell_price BIGINT NOT NULL,
@@ -67,7 +79,7 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE TABLE IF NOT EXISTS order_items (
   id SERIAL PRIMARY KEY,
   order_id VARCHAR(40) REFERENCES orders(id) ON DELETE CASCADE,
-  product_id VARCHAR(40) REFERENCES products(id),
+  product_id VARCHAR(40) REFERENCES products(id) ON DELETE SET NULL,
   title VARCHAR(255) NOT NULL,
   color VARCHAR(60) NOT NULL,
   qty INT NOT NULL,
@@ -172,6 +184,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE products ADD COLUMN IF NOT EXISTS shop_id VARCHAR(30) NULL REFERENCES shops(id) ON DELETE CASCADE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP NULL;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan_seq BIGINT NULL;
@@ -184,6 +197,7 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS procurement_updated_at TIMESTAMP NUL
 
 -- فهارس الأداء العالي لتعدد المستخدمين
 CREATE INDEX IF NOT EXISTS idx_products_cat_sub ON products(category_id, subcategory_id, is_active, is_deleted);
+CREATE INDEX IF NOT EXISTS idx_products_shop ON products(shop_id);
 CREATE INDEX IF NOT EXISTS idx_orders_user_status ON orders(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_orders_procurement_status ON orders(status, procurement_status);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);

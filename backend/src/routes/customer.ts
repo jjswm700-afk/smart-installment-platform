@@ -96,6 +96,8 @@ export function createCustomerRouter(db: DbAdapter): Router {
           id: string;
           category_id: string;
           subcategory_id: string;
+          shop_id: string | null;
+          shop_name: string | null;
           category_name: string;
           subcategory_name: string;
           title: string;
@@ -104,11 +106,13 @@ export function createCustomerRouter(db: DbAdapter): Router {
           details: string | null;
           image_url: string;
         }>(
-          `SELECT p.id, p.category_id, p.subcategory_id, c.name AS category_name, s.name AS subcategory_name,
+          `SELECT p.id, p.category_id, p.subcategory_id, p.shop_id, sh.shop_name,
+                  c.name AS category_name, s.name AS subcategory_name,
                   p.title, p.sell_price, p.colors, p.details, p.image_url
            FROM products p
            JOIN categories c ON c.id = p.category_id
            JOIN subcategories s ON s.id = p.subcategory_id
+           LEFT JOIN shops sh ON sh.id = p.shop_id
            WHERE ${whereClause}
            ORDER BY p.created_at DESC, p.id ASC`,
           params,
