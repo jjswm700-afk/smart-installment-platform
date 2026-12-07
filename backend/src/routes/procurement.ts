@@ -957,6 +957,154 @@ export function createProcurementRouter(
     }
   });
 
+  router.post('/products/bulk-update', async (req, res, next) => {
+    try {
+      const parsed = z
+        .object({
+          ids: z.array(z.string().trim().min(1)).min(1, 'يرجى تحديد مادة واحدة على الأقل للتعديل'),
+          shopAction: z.enum(['keep', 'assign', 'clear']).optional().default('keep'),
+          shopId: z.string().trim().optional().nullable(),
+          categoryId: z.string().trim().min(1).optional(),
+          subcategoryId: z.string().trim().min(1).optional(),
+          isActive: z.boolean().optional(),
+          profitPercent: z
+            .number()
+            .min(0, 'نسبة الربح لا يمكن أن تكون سالبة')
+            .max(300, 'الحد الأقصى لنسبة الربح هو 300%')
+            .optional(),
+          colors: z.array(z.string().trim().min(1)).optional(),
+        })
+        .safeParse(req.body);
+
+      if (!parsed.success) {
+        res.status(400).json({ error: parsed.error.errors[0]?.message || 'بيانات التعديل الجماعي غير صالحة' });
+        return;
+      }
+
+      const d = parsed.data;
+      if ((d.categoryId && !d.subcategoryId) || (!d.categoryId && d.subcategoryId)) {
+        res.status(400).json({ error: 'عند تغيير التصنيف يجب تحديد الصنف الأول والصنف الثاني معاً' });
+        return;
+      }
+      if (d.shopAction === 'assign' && (!d.shopId || !d.shopId.trim())) {
+        res.status(400).json({ error: 'يرجى اختيار المحل المورّد لإسناد المواد إليه' });
+        return;
+      }
+      if (d.colors !== undefined && d.colors.length === 0) {
+        res.status(400).json({ error: 'يرجى اختيار لون واحد على الأقل عند تعديل الألوان' });
+        return;
+      }
+
+      const hasChange =
+        d.shopAction !== 'keep' ||
+        (Boolean(d.categoryId) && Boolean(d.subcategoryId)) ||
+        d.isActive !== undefined ||
+        d.profitPercent !== undefined ||
+        d.colors !== undefined;
+
+      if (!hasChange) {
+        res.status(400).json({ error: 'يرجى اختيار حقل واحد على الأقل لتطبيق التعديل الجماعي' });
+        return;
+      }
+
+      const result = await db.withTransaction(async (tx) => {
+        const setClauses: string[] = [];
+        const params: unknown[] = [];
+        const summaryParts: string[] = [];
+
+        if (d.shopAction === 'assign') {
+          const resolvedShopId = await resolveOptionalShopId(tx, d.shopId);
+          if (!resolvedShopId) {
+            throw Object.assign(new Error('يرجى اختيار المحل المورّد'), { status: 400 });
+          }
+          const shopNameRes = await tx.query<{ shop_name: string }>('SELECT shop_name FROM shops WHERE id = $1', [
+            resolvedShopId,
+          ]);
+          params.push(resolvedShopId);
+          setClauses.push(`shop_id = $${params.length}`);
+          summaryParts.push(`إسناد للمحل: ${shopNameRes.rows[0]?.shop_name || resolvedShopId}`);
+        } else if (d.shopAction === 'clear') {
+          setClauses.push('shop_id = NULL');
+          summaryParts.push('إرجاع إلى مخزون المنصة الرئيسي');
+        }
+
+        if (d.categoryId && d.subcategoryId) {
+          const subCheck = await tx.query<{ name: string }>(
+            'SELECT s.name FROM subcategories s WHERE s.id = $1 AND s.category_id = $2',
+            [d.subcategoryId, d.categoryId],
+          );
+          if (subCheck.rows.length === 0) {
+            throw Object.assign(new Error('الصنف الثاني المختار غير مرتبط بالصنف الأول'), { status: 400 });
+          }
+          params.push(d.categoryId);
+          setClauses.push(`category_id = $${params.length}`);
+          params.push(d.subcategoryId);
+          setClauses.push(`subcategory_id = $${params.length}`);
+          summaryParts.push(`تغيير التصنيف (${subCheck.rows[0].name})`);
+        }
+
+        if (d.isActive !== undefined) {
+          params.push(d.isActive);
+          setClauses.push(`is_active = $${params.length}`);
+          summaryParts.push(d.isActive ? 'تفعيل في المتجر' : 'إخفاء من المتجر');
+        }
+
+        if (d.profitPercent !== undefined) {
+          const factor = 1 + d.profitPercent / 100;
+          params.push(factor);
+          setClauses.push(
+            `sell_price = CASE WHEN COALESCE(purchase_price, 0) > 0 THEN ROUND(purchase_price * $${params.length}::numeric)::bigint ELSE sell_price END`,
+          );
+          summaryParts.push(`نسبة الربح ${d.profitPercent}%`);
+        }
+
+        if (d.colors !== undefined) {
+          const uniqueColors = Array.from(new Set(d.colors.map((c) => c.trim()).filter(Boolean)));
+          for (const c of uniqueColors) {
+            await tx.query('INSERT INTO system_colors (name) VALUES ($1) ON CONFLICT (name) DO NOTHING', [c]);
+          }
+          params.push(JSON.stringify(uniqueColors));
+          setClauses.push(`colors = $${params.length}::jsonb`);
+          summaryParts.push(`تحديث الألوان (${uniqueColors.join('، ')})`);
+        }
+
+        params.push(d.ids);
+        const idParamIdx = params.length;
+
+        const updatedRes = await tx.query<{ id: string; title: string }>(
+          `UPDATE products
+           SET ${setClauses.join(', ')}
+           WHERE id = ANY($${idParamIdx}::text[]) AND COALESCE(is_deleted, FALSE) = FALSE
+           RETURNING id, title`,
+          params,
+        );
+
+        if (updatedRes.rows.length === 0) {
+          throw Object.assign(new Error('لم يتم العثور على مواد فعالة مطابقة للتعديل'), { status: 404 });
+        }
+
+        await recordAuditLog(tx, {
+          auth: req.auth,
+          actionType: 'PRODUCTS_BULK_UPDATED',
+          actionLabel: 'تعديل جماعي للمواد في الكتالوج',
+          entityType: 'PRODUCT',
+          entityId: updatedRes.rows[0].id,
+          details: `تعديل ${updatedRes.rows.length} مادة: ${summaryParts.join(' • ')}`,
+        });
+
+        return {
+          updatedCount: updatedRes.rows.length,
+          updatedProducts: updatedRes.rows,
+          summaryParts,
+        };
+      });
+
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/orders/:id/procurement-status', async (req, res, next) => {
     try {
       const parsed = z

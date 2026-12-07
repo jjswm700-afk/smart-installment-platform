@@ -1082,4 +1082,118 @@ describe('Smart Installment Platform — Full-Stack API, RBAC, ACID & Business L
     const imgCheck = await request(app).get(zipProduct.image_url);
     expect(imgCheck.status).toBe(200);
   });
+
+  it('performs one-click bulk product updates (shop, category 1+2, availability, profit margin %, colors) atomically', async () => {
+    const initialDash = await request(app)
+      .get('/api/procurement/dashboard')
+      .set('Authorization', `Bearer ${procurementToken}`);
+    const cats = initialDash.body.categories as Array<{ id: string }>;
+    const subs = initialDash.body.subcategories as Array<{ id: string; category_id: string }>;
+    const catA = cats[0].id;
+    const subA = subs.find((s) => s.category_id === catA)!.id;
+    const catB = cats[1]?.id ?? catA;
+    const subB = subs.find((s) => s.category_id === catB && s.id !== subA)?.id ?? subA;
+
+    const shopRes = await request(app)
+      .post('/api/procurement/shops')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        shopName: 'محل التعديل الجماعي',
+        phone1: '07708889900',
+        address: 'بغداد - الكرادة',
+      });
+    expect(shopRes.status).toBe(201);
+    const targetShopId = shopRes.body.shop.id as string;
+
+    const p1Res = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', catA)
+      .field('subcategoryId', subA)
+      .field('title', 'مادة تعديل جماعي 1')
+      .field('purchasePrice', '100000')
+      .field('sellPrice', '110000')
+      .field('colors', JSON.stringify(['أبيض']))
+      .attach('image', createDummyPngBuffer(), { filename: 'bulk1.png', contentType: 'image/png' });
+
+    const p2Res = await request(app)
+      .post('/api/procurement/products')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .field('categoryId', catA)
+      .field('subcategoryId', subA)
+      .field('title', 'مادة تعديل جماعي 2')
+      .field('purchasePrice', '200000')
+      .field('sellPrice', '220000')
+      .field('colors', JSON.stringify(['أسود']))
+      .attach('image', createDummyPngBuffer(), { filename: 'bulk2.png', contentType: 'image/png' });
+
+    expect(p1Res.status).toBe(201);
+    expect(p2Res.status).toBe(201);
+    const id1 = p1Res.body.product.id as string;
+    const id2 = p2Res.body.product.id as string;
+
+    // 1. Rejects empty change set & mismatched category/subcategory
+    const noChangeRes = await request(app)
+      .post('/api/procurement/products/bulk-update')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({ ids: [id1, id2], shopAction: 'keep' });
+    expect(noChangeRes.status).toBe(400);
+
+    const badSubRes = await request(app)
+      .post('/api/procurement/products/bulk-update')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        ids: [id1, id2],
+        categoryId: catB,
+        subcategoryId: 'SUB-INVALID-MISMATCH',
+      });
+    expect(badSubRes.status).toBe(400);
+
+    // 2. Apply shop, category 1 + 2, visibility, profit margin 25%, and colors together
+    const bulkUpdRes = await request(app)
+      .post('/api/procurement/products/bulk-update')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        ids: [id1, id2],
+        shopAction: 'assign',
+        shopId: targetShopId,
+        categoryId: catB,
+        subcategoryId: subB,
+        isActive: false,
+        profitPercent: 25,
+        colors: ['فضي', 'ذهبي'],
+      });
+    expect(bulkUpdRes.status).toBe(200);
+    expect(bulkUpdRes.body.updatedCount).toBe(2);
+
+    const dashRes = await request(app).get('/api/procurement/dashboard').set('Authorization', `Bearer ${procurementToken}`);
+    const u1 = dashRes.body.products.find((p: { id: string }) => p.id === id1);
+    const u2 = dashRes.body.products.find((p: { id: string }) => p.id === id2);
+    expect(u1.shop_id).toBe(targetShopId);
+    expect(u1.category_id).toBe(catB);
+    expect(u1.subcategory_id).toBe(subB);
+    expect(u1.is_active).toBe(false);
+    expect(u1.sell_price).toBe(125000);
+    expect(u2.sell_price).toBe(250000);
+    expect(u1.colors).toEqual(['فضي', 'ذهبي']);
+
+    // 3. Revert shop back to central stock & re-enable availability
+    const clearShopRes = await request(app)
+      .post('/api/procurement/products/bulk-update')
+      .set('Authorization', `Bearer ${procurementToken}`)
+      .send({
+        ids: [id1, id2],
+        shopAction: 'clear',
+        isActive: true,
+      });
+    expect(clearShopRes.status).toBe(200);
+
+    const dash2 = await request(app).get('/api/procurement/dashboard').set('Authorization', `Bearer ${procurementToken}`);
+    const c1 = dash2.body.products.find((p: { id: string }) => p.id === id1);
+    expect(c1.shop_id).toBeNull();
+    expect(c1.is_active).toBe(true);
+    expect(dash2.body.auditLogs.some((l: { action_type: string }) => l.action_type === 'PRODUCTS_BULK_UPDATED')).toBe(
+      true,
+    );
+  });
 });
