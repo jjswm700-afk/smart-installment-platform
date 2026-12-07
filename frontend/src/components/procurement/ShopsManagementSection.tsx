@@ -4,6 +4,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
   MapPin,
   Plus,
@@ -16,7 +17,8 @@ import {
 import { apiRequest, downloadAuthenticatedFile } from '../../lib/api';
 import { formatNumberEn } from '../../lib/format';
 import type { Shop } from '../../types';
-import { buildShopMapHref } from './ShopDetailsModal';
+import { ShopDetailsModal, buildShopMapHref } from './ShopDetailsModal';
+import { MapLocationPickerModal } from './MapLocationPickerModal';
 
 interface ShopsManagementSectionProps {
   shops: Shop[];
@@ -37,6 +39,8 @@ export const ShopsManagementSection: React.FC<ShopsManagementSectionProps> = ({
   const [address, setAddress] = useState('');
   const [locationUrl, setLocationUrl] = useState('');
   const [savingShop, setSavingShop] = useState(false);
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
+  const [previewShop, setPreviewShop] = useState<Shop | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [shopsToDelete, setShopsToDelete] = useState<Shop[]>([]);
@@ -263,15 +267,39 @@ export const ShopsManagementSection: React.FC<ShopsManagementSectionProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-navy-950 mb-1">الموقع (رابط خرائط Google أو إحداثيات)</label>
-              <input
-                type="text"
-                dir="ltr"
-                value={locationUrl}
-                onChange={(e) => setLocationUrl(e.target.value)}
-                placeholder="https://maps.google.com/?q=33.3152,44.4361"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs num-en"
-              />
+              <label className="block text-xs font-bold text-navy-950 mb-1">الموقع (من الخرائط أو رابط Google Maps)</label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={locationUrl}
+                  onChange={(e) => setLocationUrl(e.target.value)}
+                  placeholder="https://maps.google.com/?q=33.3152,44.4361"
+                  className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-xs num-en focus:border-gold-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMapPickerOpen(true)}
+                  title={locationUrl.trim() ? 'رؤية الموقع أو تعديله من الخرائط' : 'إضافة الموقع من الخرائط'}
+                  aria-label="إضافة أو رؤية الموقع من الخرائط"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-950 px-3 py-2.5 text-xs font-black text-gold-400 shadow-sm hover:bg-navy-900 shrink-0 transition"
+                >
+                  <MapPin className="h-4 w-4" />
+                  <span>{locationUrl.trim() ? 'الخريطة' : 'من الخرائط'}</span>
+                </button>
+                {buildShopMapHref(locationUrl) && (
+                  <a
+                    href={buildShopMapHref(locationUrl)!}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="رؤية الموقع في خرائط جوجل"
+                    aria-label="فتح الموقع في خرائط جوجل"
+                    className="inline-flex items-center justify-center rounded-xl border border-sky-200 bg-sky-50 p-2.5 text-sky-700 hover:bg-sky-100 shrink-0"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
             </div>
           </div>
 
@@ -417,18 +445,35 @@ export const ShopsManagementSection: React.FC<ShopsManagementSectionProps> = ({
                       <td className="p-3 text-slate-700">{sh.address}</td>
                       <td className="p-3">
                         {mapHref ? (
-                          <a
-                            href={mapHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewShop(sh)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-navy-950 px-2.5 py-1 text-[11px] font-bold text-gold-400 hover:bg-navy-900"
+                              title="معاينة موقع المحل على الخريطة داخل المنصة"
+                            >
+                              <Eye className="h-3 w-3" />
+                              رؤية الخريطة
+                            </button>
+                            <a
+                              href={mapHref}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-sky-50 border border-sky-200 px-2 py-1 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
+                              title="فتح في خرائط جوجل"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => startEditShop(sh)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-bold text-slate-500 hover:text-navy-950"
                           >
                             <MapPin className="h-3 w-3" />
-                            فتح الموقع
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        ) : (
-                          <span className="text-slate-400">—</span>
+                            تحديد موقع
+                          </button>
                         )}
                       </td>
                       <td className="p-3">
@@ -529,6 +574,16 @@ export const ShopsManagementSection: React.FC<ShopsManagementSectionProps> = ({
           </div>
         </div>
       )}
+
+      <MapLocationPickerModal
+        open={mapPickerOpen}
+        initialLocation={locationUrl}
+        shopName={shopName.trim()}
+        onClose={() => setMapPickerOpen(false)}
+        onSelectLocation={(mapsUrl) => setLocationUrl(mapsUrl)}
+      />
+
+      <ShopDetailsModal shop={previewShop} onClose={() => setPreviewShop(null)} />
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import React from 'react';
 import { ExternalLink, MapPin, Phone, Store, X } from 'lucide-react';
 import type { Shop } from '../../types';
+import { InteractiveShopMap, parseCoordinatesFromLocationUrl } from './MapLocationPickerModal';
 
 export function buildShopMapHref(location: string | null | undefined): string | null {
   const raw = (location || '').trim();
@@ -17,6 +18,7 @@ interface ShopDetailsModalProps {
 export const ShopDetailsModal: React.FC<ShopDetailsModalProps> = ({ shop, onClose }) => {
   if (!shop) return null;
   const mapHref = buildShopMapHref(shop.location_url);
+  const coords = parseCoordinatesFromLocationUrl(shop.location_url);
 
   return (
     <div
@@ -94,23 +96,33 @@ export const ShopDetailsModal: React.FC<ShopDetailsModalProps> = ({ shop, onClos
             <div className="mt-1 text-xs font-bold leading-relaxed text-navy-950">{shop.address}</div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-bold text-slate-500">الموقع الجغرافي</div>
-              <div dir="ltr" className="mt-1 truncate text-xs font-semibold text-slate-700 num-en">
-                {shop.location_url || '— غير مسجل —'}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold text-slate-500">الموقع الجغرافي</div>
+                <div dir="ltr" className="mt-1 truncate text-xs font-semibold text-slate-700 num-en">
+                  {shop.location_url || '— غير مسجل —'}
+                </div>
               </div>
+              {mapHref && (
+                <a
+                  href={mapHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-navy-950 px-3.5 py-2 text-xs font-black text-gold-400 hover:bg-navy-900 shrink-0"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  فتح الموقع على الخريطة
+                </a>
+              )}
             </div>
-            {mapHref && (
-              <a
-                href={mapHref}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-navy-950 px-3.5 py-2 text-xs font-black text-gold-400 hover:bg-navy-900 shrink-0"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                فتح الموقع على الخريطة
-              </a>
+            {coords && (
+              <InteractiveShopMap
+                center={coords}
+                zoom={15}
+                interactive={false}
+                heightClass="h-44"
+              />
             )}
           </div>
 
